@@ -156,24 +156,24 @@ namespace RaceLib
             nextTry = DateTime.MinValue;
         }
 
-        // The pilot on a channel, or on one too close to it to fly at the same time.
-        public Pilot On(Channel channel)
-        {
-            Race race = Races.CurrentRace;
-            return race == null || race.Ended ? null : race.PilotChannelsSafe.FirstOrDefault(pc => pc.Pilot != null && pc.Channel.InterferesWith(channel))?.Pilot;
-        }
-
         // Who flies on a channel from now on. Laps stay with whoever flew them. Null frees the channel.
-        public void Seat(Channel channel, Pilot pilot)
+        // With onlyIfFree it changes nothing and returns the other pilot who is on the channel, or on one
+        // too close to it to fly at the same time. Otherwise returns null.
+        public Pilot Seat(Channel channel, Pilot pilot, bool onlyIfFree = false)
         {
             if (Races.CurrentRace == null || Races.CurrentRace.Ended)
                 NewRace();
+            PilotChannel taken = Races.CurrentRace.PilotChannelsSafe.FirstOrDefault(pc => pc.Pilot != null && pc.Pilot != pilot && pc.Channel.InterferesWith(channel));
+            if (onlyIfFree && pilot != null && taken != null)
+                return taken.Pilot;
+
             Pilot[] leaving = Races.CurrentRace.PilotChannelsSafe.Where(pc => pc.Pilot != null && (pc.Pilot == pilot || pc.Channel.InterferesWith(channel))).Select(pc => pc.Pilot).ToArray();
             foreach (Pilot other in leaving)
                 Races.RemovePilotFromCurrentRace(other, false);
             if (pilot != null)
                 Races.AddPilot(channel, pilot);
             nextTry = DateTime.MinValue;
+            return null;
         }
     }
 }

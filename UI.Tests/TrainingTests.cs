@@ -118,6 +118,62 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void OnlyAnOrganiserTakesAChannelFromSomeone()
+        {
+            DirectoryInfo previous = IOTools.WorkingDirectory;
+            DirectoryInfo data = Directory.CreateTempSubdirectory("ft-test-");
+            IOTools.WorkingDirectory = data;
+            Logger.Init(data.CreateSubdirectory("log"));
+            try
+            {
+                DatabaseFactory.Init(new DB.DatabaseFactory(data, data.CreateSubdirectory("events")));
+                // The middle one is too close to both others to fly beside them.
+                Channel low = Channel.AllChannels.First(c => Channel.AllChannels.Any(m => m.Frequency > c.Frequency && m.InterferesWith(c) && Channel.AllChannels.Any(h => h.InterferesWith(m) && !h.InterferesWith(c))));
+                Channel middle = Channel.AllChannels.First(m => m.Frequency > low.Frequency && m.InterferesWith(low) && Channel.AllChannels.Any(h => h.InterferesWith(m) && !h.InterferesWith(low)));
+                Channel high = Channel.AllChannels.First(h => h.InterferesWith(middle) && !h.InterferesWith(low));
+                TrainingSession.Prepare(new Event { ID = Guid.NewGuid(), Channels = new[] { low, middle, high } }, e => { using (IDatabase db = DatabaseFactory.Open(Guid.Empty)) db.Insert(e); });
+
+                using var events = new EventManager(new Profile(data, "Test"));
+                using var queue = new WorkQueue("Training test");
+                var work = new WorkSet();
+                using var loaded = new System.Threading.ManualResetEventSlim();
+                events.LoadEvent(work, queue, TrainingSession.EventId);
+                events.LoadRaces(work, queue);
+                queue.Enqueue(work, "done", loaded.Set);
+                Assert.True(loaded.Wait(TimeSpan.FromSeconds(10)));
+                Pilot[] pilots = new[] { "Alex", "Kit", "Robin" }.Select(n => Pilot.CreateFromName(n)).ToArray();
+                foreach (Pilot p in pilots)
+                    events.AddPilot(p, low);
+                string Flying() => string.Join(" ", events.RaceManager.CurrentRace.PilotChannelsSafe.Select(pc => pc.Pilot.Name + "@" + pc.Channel.Frequency).OrderBy(s => s));
+
+                Assert.Null(events.Training.Seat(low, pilots[0], true));
+                Assert.Null(events.Training.Seat(high, pilots[1], true));
+                string before = Flying();
+                Assert.Equal(pilots[1], events.Training.Seat(high, pilots[2], true));
+                // Alex is on one side of it, but Kit is on the other.
+                Assert.Equal(pilots[1], events.Training.Seat(middle, pilots[0], true));
+                Assert.Equal(before, Flying());
+
+                // While paused there is no race going on, but the channels are still theirs.
+                Race race = events.RaceManager.CurrentRace;
+                race.Start = DateTime.Now.AddMinutes(-1);
+                race.End = DateTime.Now;
+                Assert.Equal(pilots[1], events.Training.Seat(high, pilots[2], true));
+                Assert.NotSame(race, events.RaceManager.CurrentRace);
+                Assert.Equal(before, Flying());
+
+                Assert.Null(events.Training.Seat(high, pilots[2]));
+                Assert.DoesNotContain("Kit", Flying());
+            }
+            finally
+            {
+                Logger.CleanUp();
+                IOTools.WorkingDirectory = previous;
+                data.Delete(true);
+            }
+        }
+
+        [Fact]
         public void SettingsAreKeptAndChangeOneAtATime()
         {
             DirectoryInfo previous = IOTools.WorkingDirectory;

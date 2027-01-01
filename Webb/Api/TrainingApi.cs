@@ -45,10 +45,9 @@ namespace Webb.Api
                 Channel channel = ChannelRef(r.Param("channel"));
                 string who = r.BodyAs<TrainingSeatRequest>().Pilot;
                 Pilot pilot = string.IsNullOrEmpty(who) ? null : PilotRef(who);
-                Pilot there = session.On(channel);
-                if (self && pilot != null && there != null && there != pilot)
+                Pilot there = session.Seat(channel, pilot, self);
+                if (there != null)
                     throw ApiException.Conflict(there.Name + " is on that channel; they have to leave it first");
-                session.Seat(channel, pilot);
                 if (self)
                     Log("training channel " + channel.ToStringShort() + ": " + (pilot?.Name ?? "free") + ", without signing in, from " + ApiAuth.RemoteAddress(r.Context));
                 return Training(r);
