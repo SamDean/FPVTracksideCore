@@ -34,3 +34,6 @@ Webb/Seeder/UI/
 # Python
 __pycache__/
 *.pyc
+
+# Live video server, downloaded by the build
+ffmpegMediaPlatform/.mediamtx/

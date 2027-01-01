@@ -1,0 +1,52 @@
+<Project>
+  <!-- MediaMTX (MIT, https://github.com/bluenviron/mediamtx) sends live video to browsers. The build
+       downloads a pinned release once, checksum-verified, and copies it next to the app.
+       Not committed. Pass -p:SkipLiveVideo=true to build without it: live video is then off.
+
+       To upgrade: change the version, and the hashes from checksums.sha256 in the release. -->
+  <PropertyGroup>
+    <MediaMtxVersion>v1.23.0</MediaMtxVersion>
+    <MediaMtxArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'X64'">amd64</MediaMtxArch>
+    <MediaMtxArch Condition="'$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture)' == 'Arm64'">arm64</MediaMtxArch>
+    <MediaMtxOS Condition="$([MSBuild]::IsOSPlatform('Windows'))">windows</MediaMtxOS>
+    <MediaMtxOS Condition="$([MSBuild]::IsOSPlatform('OSX'))">darwin</MediaMtxOS>
+    <MediaMtxOS Condition="$([MSBuild]::IsOSPlatform('Linux'))">linux</MediaMtxOS>
+    <!-- Windows on Arm runs the x64 app, and has no Arm release. -->
+    <MediaMtxArch Condition="'$(MediaMtxOS)' == 'windows'">amd64</MediaMtxArch>
+    <MediaMtxExt Condition="'$(MediaMtxOS)' == 'windows'">zip</MediaMtxExt>
+    <MediaMtxExt Condition="'$(MediaMtxOS)' != 'windows'">tar.gz</MediaMtxExt>
+    <MediaMtxExe Condition="'$(MediaMtxOS)' == 'windows'">mediamtx.exe</MediaMtxExe>
+    <MediaMtxExe Condition="'$(MediaMtxOS)' != 'windows'">mediamtx</MediaMtxExe>
+    <MediaMtxArchive>mediamtx_$(MediaMtxVersion)_$(MediaMtxOS)_$(MediaMtxArch).$(MediaMtxExt)</MediaMtxArchive>
+    <MediaMtxDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '.mediamtx', '$(MediaMtxVersion)-$(MediaMtxOS)-$(MediaMtxArch)'))</MediaMtxDir>
+
+    <MediaMtxSha256 Condition="'$(MediaMtxOS)-$(MediaMtxArch)' == 'windows-amd64'">4bd2a2d5347c9644faa1479aacfb6bd7d376870f4b27a60de829ac8d3c5a1534</MediaMtxSha256>
+    <MediaMtxSha256 Condition="'$(MediaMtxOS)-$(MediaMtxArch)' == 'darwin-amd64'">f40ff91d5ca13bc8e121e34b9f4c9bb77a813fbed42d00df801e195c7b5eb10d</MediaMtxSha256>
+    <MediaMtxSha256 Condition="'$(MediaMtxOS)-$(MediaMtxArch)' == 'darwin-arm64'">b1de2d7b13fa7c902c1bbd484f8ac90ff2b53cade58b1b893192aa734914b80a</MediaMtxSha256>
+    <MediaMtxSha256 Condition="'$(MediaMtxOS)-$(MediaMtxArch)' == 'linux-amd64'">cd82c51ba450f2a495a54e3a2780c63cfe06fc2686ef453171b71759f1c30bbc</MediaMtxSha256>
+    <MediaMtxSha256 Condition="'$(MediaMtxOS)-$(MediaMtxArch)' == 'linux-arm64'">012019f4a4b63f3b6a0fded157ec849b0731e16a650e074ce0111f6769dbb8ef</MediaMtxSha256>
+
+    <!-- One target framework only, so the two builds of this project don't download at the same time.
+         The Windows app uses net9.0-windows, as with the FFmpeg libraries. -->
+    <UseLiveVideo Condition="'$(SkipLiveVideo)' != 'true' And '$(MediaMtxOS)' == 'windows' And '$(TargetFramework)' == 'net9.0-windows'">true</UseLiveVideo>
+    <UseLiveVideo Condition="'$(SkipLiveVideo)' != 'true' And '$(MediaMtxOS)' != 'windows' And '$(TargetFramework)' == 'net9.0'">true</UseLiveVideo>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(UseLiveVideo)' == 'true'">
+    <None Include="$(MediaMtxDir)$(MediaMtxExe);$(MediaMtxDir)LICENSE">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <Link>mediamtx\%(Filename)%(Extension)</Link>
+      <Visible>false</Visible>
+    </None>
+  </ItemGroup>
+
+  <Target Name="DownloadMediaMtx" BeforeTargets="BeforeBuild" Condition="'$(UseLiveVideo)' == 'true' And !Exists('$(MediaMtxDir)$(MediaMtxExe)')">
+    <Error Condition="'$(MediaMtxSha256)' == ''" Text="No pinned MediaMTX for this platform ($(MediaMtxArchive)). Add it in MediaMtx.targets, or pass -p:SkipLiveVideo=true." />
+    <Message Importance="high" Text="Downloading MediaMTX $(MediaMtxVersion) for live video..." />
+    <DownloadFile SourceUrl="https://github.com/bluenviron/mediamtx/releases/download/$(MediaMtxVersion)/$(MediaMtxArchive)" DestinationFolder="$(MediaMtxDir)" Retries="3" />
+    <VerifyFileHash File="$(MediaMtxDir)$(MediaMtxArchive)" Hash="$(MediaMtxSha256)" Algorithm="SHA256" />
+    <Unzip Condition="'$(MediaMtxExt)' == 'zip'" SourceFiles="$(MediaMtxDir)$(MediaMtxArchive)" DestinationFolder="$(MediaMtxDir)" />
+    <Exec Condition="'$(MediaMtxExt)' != 'zip'" Command="tar -xzf &quot;$(MediaMtxArchive)&quot;" WorkingDirectory="$(MediaMtxDir)" />
+    <Delete Files="$(MediaMtxDir)$(MediaMtxArchive)" />
+  </Target>
+</Project>

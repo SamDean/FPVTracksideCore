@@ -45,6 +45,7 @@ namespace FPVMacsideCore
             BitmapFontLibrary.Init(PlatformTools.WorkingDirectory);
 
             VideoFrameWorks.Available.Add(new FfmpegMediaPlatform.FfmpegMediaFramework());
+            VideoFrameWorks.LiveVideo = new FfmpegMediaPlatform.LiveVideoStreamer(new FfmpegMediaPlatform.LiveVideoServer(System.IO.Path.Combine(Tools.IOTools.WorkingDirectory.FullName, "livevideo")));
         }
     }
 

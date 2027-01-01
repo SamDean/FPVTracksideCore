@@ -2,6 +2,7 @@ using Composition;
 using Composition.Input;
 using Composition.Nodes;
 using ExternalData;
+using ImageServer;
 using RaceLib;
 using System;
 using System.Collections.Generic;
@@ -52,6 +53,37 @@ namespace UI
             // The tab's own click handler, so it refreshes what it shows just as a click would.
             TextButtonNode button = layer.TabbedMultiNode.AllTabs.First(kvp => kvp.Key.Text == tab).Key;
             button.ButtonNode.Click(null);
+        }
+
+        public AppLiveVideo WatchVideo()
+        {
+            AppLiveVideo video = new AppLiveVideo { Channels = new List<AppChannelVideo>() };
+            ILiveVideo live = VideoFrameWorks.LiveVideo;
+            if (live == null || layer.videoManager == null)
+                return video;
+
+            ChannelVideoInfo[] infos = layer.videoManager.CreateChannelVideoInfos()
+                .Where(i => i.VideoBounds.SourceType == SourceTypes.FPVFeed && i.Channel != Channel.None).ToArray();
+            live.Want(infos.Select(i => i.FrameSource).Distinct());
+            video.Port = live.WebRtcPort;
+            foreach (ChannelVideoInfo info in infos)
+            {
+                // The browser gets the picture the right way up but not mirrored, so the crop, which
+                // is measured on the mirrored picture, has to be measured from the other side.
+                bool mirrored = info.FrameSource.VideoConfig.Mirrored && !info.FrameSource.AppliesUserFlipMirror;
+                RectangleF crop = info.ScaledRelativeSourceBounds;
+                video.Channels.Add(new AppChannelVideo
+                {
+                    ChannelId = info.Channel.ID,
+                    Path = live.PathOf(info.FrameSource),
+                    X = mirrored ? 1 - crop.X - crop.Width : crop.X,
+                    Y = crop.Y,
+                    Width = crop.Width,
+                    Height = crop.Height,
+                    Mirrored = mirrored,
+                });
+            }
+            return video;
         }
 
         public IEnumerable<string> Scenes { get { return Enum.GetNames(typeof(SceneManagerNode.Scenes)); } }

@@ -778,9 +778,10 @@ namespace UI.Video
                 foreach (FrameSource frameSource in frameSources)
                 {
                     //apply the previous frames visiblity
-                    if (frameSource.IsVisible != frameSource.DrawnThisGraphicsFrame)
+                    bool visible = frameSource.DrawnThisGraphicsFrame || VideoFrameWorks.LiveVideo?.IsWatched(frameSource) == true;
+                    if (frameSource.IsVisible != visible)
                     {
-                        frameSource.IsVisible = frameSource.DrawnThisGraphicsFrame;
+                        frameSource.IsVisible = visible;
                         mutex.Set();
                     }
 

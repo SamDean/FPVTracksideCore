@@ -69,6 +69,7 @@ namespace FPVTracksideCore
 
             loadingLayer.WorkQueue.Enqueue("Initialising Mediafoundation and DirectShow", () => { VideoFrameWorks.Available.AddRange(windowsPlatformTools.InitWindowsNativeVideoFrameworks(GraphicsDevice)); });
             loadingLayer.WorkQueue.Enqueue("Initialising ffmpeg", () => { VideoFrameWorks.Available.Add(new FfmpegMediaPlatform.FfmpegMediaFramework()); });
+            loadingLayer.WorkQueue.Enqueue("Initialising live video", () => { VideoFrameWorks.LiveVideo = new FfmpegMediaPlatform.LiveVideoStreamer(new FfmpegMediaPlatform.LiveVideoServer(System.IO.Path.Combine(IOTools.WorkingDirectory.FullName, "livevideo"))); });
         }
 
     }

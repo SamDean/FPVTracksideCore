@@ -29,6 +29,9 @@ namespace ImageServer
     {
         public static List<VideoFrameWork> Available = new List<VideoFrameWork>();
 
+        // Null on a platform that can't send video to browsers.
+        public static ILiveVideo LiveVideo { get; set; }
+
         public static VideoFrameWork GetFramework(FrameWork frameWork)
         {
             return Available.FirstOrDefault(f => f.FrameWork == frameWork);

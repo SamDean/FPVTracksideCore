@@ -58,6 +58,9 @@ namespace Webb
         // When the auto runner will start the next race (null without one).
         DateTime? NextRaceStartTime { get; }
 
+        // Starts or keeps sending the event's cameras to browsers, and says where each channel's picture is.
+        AppLiveVideo WatchVideo();
+
         // OBS remote control. ObsAvailable is false when it's switched off.
         bool ObsEnabled { get; }
         bool ObsConnected { get; }
@@ -84,6 +87,23 @@ namespace Webb
         // them after the response has gone (as with OpenEvent).
         void BackToEventSelector();
         void Restart();
+    }
+
+    public class AppLiveVideo
+    {
+        public int Port { get; set; }
+        public List<AppChannelVideo> Channels { get; set; }
+    }
+
+    public class AppChannelVideo
+    {
+        public Guid ChannelId { get; set; }
+        public string Path { get; set; }
+        public float X { get; set; }
+        public float Y { get; set; }
+        public float Width { get; set; }
+        public float Height { get; set; }
+        public bool Mirrored { get; set; }
     }
 
     public class AppView

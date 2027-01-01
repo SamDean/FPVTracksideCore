@@ -221,6 +221,25 @@ namespace Webb.Api
         [Doc("The race after the selected one, or null.")] public RaceSummaryDto NextRace { get; set; }
     }
 
+    [Doc("Live pilot video for browsers.")]
+    public class LiveVideoDto
+    {
+        [Doc("Port of the video server on this machine. 0 while it isn't running.")] public int Port { get; set; }
+        [Doc("The channels that have a camera.")] public List<ChannelVideoDto> Channels { get; set; }
+    }
+
+    [Doc("One channel's part of a camera picture, in fractions of the picture from its top left.")]
+    public class ChannelVideoDto
+    {
+        [Doc("Channel ID.")] public Guid ChannelId { get; set; }
+        [Doc("The camera's path on the video server. Shared by channels on the same camera.")] public string Path { get; set; }
+        [Doc("Left edge, 0 to 1.")] public float X { get; set; }
+        [Doc("Top edge, 0 to 1.")] public float Y { get; set; }
+        [Doc("Width, 0 to 1.")] public float Width { get; set; }
+        [Doc("Height, 0 to 1.")] public float Height { get; set; }
+        [Doc("Show this part flipped left to right.")] public bool Mirrored { get; set; }
+    }
+
     [Doc("Result of a lap correction.")]
     public class LapCorrectionResultDto
     {

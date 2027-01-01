@@ -121,6 +121,7 @@ namespace UI
             Logger.UI.Log(this, this.ToString(), "Dispose");
 
             Background.Dispose();
+            ImageServer.VideoFrameWorks.LiveVideo?.Dispose();
 
             try
             {
