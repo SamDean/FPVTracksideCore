@@ -10,7 +10,7 @@ You need Windows 10 or 11, or Linux, or a Mac with macOS 15 or newer. A graphics
 2. **Settings > Pilots and channels > Channels**: choose the event's channels.
 3. **Settings > Timing > Timers**: add your timer and press **Test**. To try things out without one, add the simulated timer.
 4. **Settings > Video > Cameras**: add what is plugged in, say how many pilots are in the picture, and click each part to choose its channel. The top of the page then shows whether every channel has a picture.
-5. **Pilots**: add everyone.
+5. **Pilots**: add everyone. You can paste a list of names.
 6. **Rounds**: press **Make the first round** and everyone is put in a race.
 7. **Live**: press **Start race**.
 
@@ -29,6 +29,8 @@ Everything about a round is on the **Rounds** page. Choose the round, then:
 
 Press **Fix laps** on Live or Results. Take out a crossing that wasn't one, add one that was missed, or split a lap in two. Likely mistakes are marked. You see what it does to the result, and nothing changes until you save.
 
+To set how strong a signal counts as a pass, see **Signal now** in **Settings > Timing > Timers**. It shows live how well each channel is heard, with the steps to follow.
+
 ## Recordings
 
 Turn on **Record this camera for replays** for each camera in Settings > Video > Cameras.
@@ -36,6 +38,13 @@ Turn on **Record this camera for replays** for each camera in Settings > Video >
 - A race that was stopped and resumed, or whose camera dropped out, has its recording in parts. The replay goes from one to the next.
 - The recordings of the last 50 races are kept, or as many as you set, and fewer when the disk is filling up. Eight cameras take about 12 MB a second.
 - A race doesn't start when there is too little room to record it.
+
+## Taking the results away
+
+On **Results**:
+
+- **Download** saves the results of every race, every lap or the best laps as a file for Excel, Google Sheets or LibreOffice.
+- **YouTube chapters** makes the list of times to paste under a video of the event, so each race gets its own chapter. Say where the first race starts in the video.
 
 ## Training
 
