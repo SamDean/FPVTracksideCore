@@ -459,6 +459,26 @@ namespace UI
                 };
                 yield return new AppSettingsGroup
                 {
+                    Name = "theme",
+                    Summary = "The desktop window's colours and pictures (menu → Theme Settings). Channel colours follow it everywhere.",
+                    Type = typeof(ThemeChoice),
+                    Load = () => new ThemeChoice { Theme = ApplicationProfileSettings.Read(profile).Theme is string chosen && chosen != "" ? chosen : Theme.Current?.Name },
+                    Save = o =>
+                    {
+                        string name = ((ThemeChoice)o).Theme;
+                        // It becomes a folder's path.
+                        if (!Theme.Names.Contains(name))
+                            throw ApiException.BadRequest("'theme' must be one of: " + string.Join(", ", Theme.Names));
+                        ApplicationProfileSettings settings = ApplicationProfileSettings.Read(profile);
+                        settings.Theme = name;
+                        ApplicationProfileSettings.Write(profile, settings);
+                        ApplicationProfileSettings.Initialize(profile);
+                    },
+                    NeedsRestart = p => true,
+                    Choices = () => new Dictionary<string, object> { { "theme", Theme.Names } },
+                };
+                yield return new AppSettingsGroup
+                {
                     Name = "keyboard-shortcuts",
                     Summary = "Keys for the desktop window (menu → Keyboard Shortcuts).",
                     Type = typeof(KeyboardShortcuts),
@@ -467,6 +487,11 @@ namespace UI
                     NeedsRestart = p => true,
                 };
             }
+        }
+
+        public class ThemeChoice
+        {
+            public string Theme { get; set; }
         }
 
         // The event dialog greys these out once an event's rules are locked.

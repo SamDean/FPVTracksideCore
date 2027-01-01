@@ -160,6 +160,18 @@ namespace UI
             private set { themes = value; }
         }
 
+        // The themes there are, without loading them.
+        public static string[] Names
+        {
+            get
+            {
+                if (themesDir == null || !themesDir.Exists)
+                    return new string[0];
+                return themesDir.GetDirectories().Where(d => File.Exists(Path.Combine(d.FullName, "theme.xml")) || File.Exists(Path.Combine(d.FullName, "theme2.xml")))
+                    .Select(d => d.Name).OrderBy(n => n).ToArray();
+            }
+        }
+
         private static KeyValuePair<string, string>[] ThemeXmlReplacements = new KeyValuePair<string, string>[]
         {
             new KeyValuePair<string, string>("PBPage", "InfoPanel"),

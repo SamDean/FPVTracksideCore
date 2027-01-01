@@ -394,6 +394,7 @@ export const GROUPS: Group[] = [
         text: 'What shows over the video in FPVTrackside\'s own window.',
         related: ['grids', 'top-bar', 'pilot-order'],
         options: [
+          o('theme.theme', 'Theme', 'The colours and pictures of that window. Channel colours follow it on these pages too.', { words: 'colour color look skin style' }),
           o('application.showSplitTimes', 'Show split times', 'The time to each split gate, as it is passed.', { words: 'sector' }),
           o('application.gridShowPBs', 'Show best times', 'Each pilot\'s best, beside their video.', { words: 'pb personal' }),
           o('application.alwaysShowPosition', 'Always show places', 'When off, a pilot\'s place shows only when it means something.', { words: 'position' }),
@@ -621,6 +622,7 @@ export const HOMES: Record<string, string> = {
   'auto-runner': 'auto-runner',
   'event': 'event',
   'points': 'points',
+  'theme': 'race-view',
   'keyboard-shortcuts': 'shortcuts',
   'timing': 'timers',
   'cameras': 'cameras',

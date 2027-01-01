@@ -43,7 +43,8 @@ const problems = reactive<Record<string, string>>({})
 const marks = reactive<Record<string, Mark>>({})
 /** Changed addresses waiting for the password that is sent to them. */
 const held = reactive<Record<string, Values>>({})
-const CHOICE_OF: Record<string, 'voice' | 'comPort'> = { voice: 'voice', comPort: 'comPort', notificationSerialPort: 'comPort' }
+type ChoiceSource = 'voice' | 'comPort' | 'theme'
+const CHOICE_OF: Record<string, ChoiceSource> = { theme: 'theme', voice: 'voice', comPort: 'comPort', notificationSerialPort: 'comPort' }
 const choices = reactive<Record<string, string[]>>({})
 const undo: ShallowRef<Undo | null> = shallowRef(null)
 const restarts = ref<Record<string, { name: string, before: unknown }>>(remembered())
@@ -119,10 +120,14 @@ async function load(): Promise<void> {
   ready.value = true
 }
 
-/** Voices and serial ports on the FPVTrackside PC. Typing one in still works without them. */
-async function readChoices(source: 'voice' | 'comPort'): Promise<void> {
+/** Voices, themes and serial ports on the FPVTrackside PC. Typing one in still works without them. */
+async function readChoices(source: ChoiceSource): Promise<void> {
   const list = lists.value.find(item => item.name === 'timing')
   await read(`choices/${source}`, async () => {
+    if (source === 'theme') {
+      choices.theme = (await api.get<{ theme: string[] }>('settings/theme/choices')).theme
+      return
+    }
     const found = source === 'voice'
       ? await api.get<Partial<Record<string, string[]>>>('settings/application/choices')
       : await api.write<Partial<Record<string, string[]>>>('POST', 'settings-lists/timing/choices', { type: list?.types[0]?.name, values: {} })

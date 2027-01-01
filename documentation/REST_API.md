@@ -342,7 +342,7 @@ FPVTrackside's OBS remote control (obs-websocket), set up in *OBS Remote Control
 ### Settings
 | | | |
 |---|---|---|
-| `GET /settings` | | Settings groups (`application`, `auto-runner`, `event`, `points`, `keyboard-shortcuts`) and every field: type, allowed values, category, whether it needs a restart |
+| `GET /settings` | | Settings groups (`application`, `auto-runner`, `event`, `points`, `theme`, `keyboard-shortcuts`) and every field: type, allowed values, category, whether it needs a restart |
 | `GET /settings/{group}` | | Current values. Secrets come back as `********` |
 | `PATCH /settings/{group}` | W | Change just the fields sent; saved as the dialog's OK does. `needsRestart` says whether `POST /app/restart` is needed |
 
