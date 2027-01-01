@@ -1,15 +1,23 @@
 import { DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, type PlaneGeometry, type VideoTexture } from 'three'
 import type { VideoFeed } from '../composables/use-video.ts'
-import { DrawnTexture, drawBoard, drawStrip, type Paint, type ScreenSize } from './arena-canvas.ts'
+import type { PilotPhoto } from './api-types.ts'
+import { boardPhoto, DrawnTexture, drawBoard, drawStrip, type Paint, type ScreenSize } from './arena-canvas.ts'
 import { FLOOR } from './arena-hall.ts'
 import { MAX_SCREENS, type Slot, videoEdges } from './arena-layout.ts'
-import { disposeMaterials, REFLECTION, type Shapes } from './arena-shapes.ts'
+import { type Frame, PhotoFace } from './arena-photo.ts'
+import { BEND, disposeMaterials, HEIGHT, REFLECTION, type Shapes, WIDTH } from './arena-shapes.ts'
 import { boardFor, type PilotState } from './race-state.ts'
 
 /** Depth-buffer steps, a little more than a screen is thick where the row stands. */
 const LAYER_DEPTH = 1000
 /** How far above its place a screen comes from and goes to. */
 const FLIGHT = 11
+
+/** Where a point of a 768 by 432 drawing is on the curved screen, just in front of it. */
+function onScreen(x: number, y: number): [number, number, number] {
+  const angle = (x / 768 - 0.5) * WIDTH / BEND
+  return [Math.sin(angle) * BEND, (0.5 - y / 432) * HEIGHT, BEND - Math.cos(angle) * BEND + 0.012]
+}
 
 /** One curved screen and its reflection. */
 export class Panel {
@@ -25,13 +33,14 @@ export class Panel {
   feed: VideoFeed | null = null
   private readonly board = new DrawnTexture(768, 432)
   private readonly strip = new DrawnTexture(1024, 107)
+  private readonly photo: PhotoFace
   private readonly strips: Mesh[] = []
   private lift = 0
   private readonly videoFace: PlaneGeometry
   private readonly boards: Mesh[] = []
   private readonly videos: Mesh<PlaneGeometry, MeshBasicMaterial>[] = []
   private readonly borders: MeshBasicMaterial[] = []
-  private readonly dim = new MeshBasicMaterial({ color: '#05161c', transparent: true, opacity: 0.6, depthWrite: false, side: DoubleSide, fog: false })
+  private readonly dim = new MeshBasicMaterial({ color: '#05161c', transparent: true, opacity: 0.6, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false })
   private readonly dimmer: Mesh
   private videoShape = 0
 
@@ -43,7 +52,7 @@ export class Panel {
     this.group.visible = this.ghost.visible = false
     for (const ghost of [false, true]) {
       const material = (extra: object = {}): MeshBasicMaterial => new MeshBasicMaterial({
-        side: DoubleSide, fog: false, transparent: ghost, opacity: ghost ? REFLECTION : 1, depthWrite: !ghost, ...inFront, ...extra,
+        side: DoubleSide, forceSinglePass: true, fog: false, transparent: ghost, opacity: ghost ? REFLECTION : 1, depthWrite: !ghost, ...inFront, ...extra,
       })
       const border = new Mesh(shapes.border, material())
       border.position.z = -0.05
@@ -58,6 +67,7 @@ export class Panel {
       this.strips.push(strip)
       this.borders.push(border.material)
     }
+    this.photo = new PhotoFace([this.group, this.ghost], shapes, onScreen, inFront)
     this.dimmer = new Mesh(shapes.face, this.dim)
     this.dimmer.position.z = 0.015
     this.dimmer.visible = false
@@ -74,23 +84,29 @@ export class Panel {
     this.strip.forget()
   }
 
-  show(pilot: PilotState, now: number | null, waiting: string, feed: VideoFeed | null, textureOf: (feed: VideoFeed) => VideoTexture): void {
+  show(pilot: PilotState, now: number | null, waiting: string, feed: VideoFeed | null, textureOf: (feed: VideoFeed) => VideoTexture, photo: PilotPhoto | null): void {
     this.feed = feed
     for (const board of this.boards) board.visible = !feed
     for (const strip of this.strips) strip.visible = true
     for (const video of this.videos) video.visible = !!feed
     this.dimmer.visible = !!feed && pilot.out
-    if (feed) this.frameVideo(feed, textureOf(feed))
+    if (feed) {
+      this.photo.show(null, null)
+      this.frameVideo(feed, textureOf(feed))
+    }
     else {
       const board = boardFor(pilot, now)
       if (board.kind === 'waiting') board.title = waiting
-      drawBoard(this.board, pilot, board, this.size)
+      const frame = photo && boardPhoto(pilot, board)
+      this.photo.show(photo, frame)
+      drawBoard(this.board, pilot, board, this.size, frame)
     }
     drawStrip(this.strip, pilot, this.size, !!feed || this.size !== 'small')
   }
 
   /** Fills the whole screen with one drawing, in place of a pilot's live board. Returns whether it had to be drawn. */
-  card(key: string, scale: number, paint: Paint): boolean {
+  card(key: string, scale: number, paint: Paint, photo: PilotPhoto | null, frame: Frame | null): boolean {
+    this.photo.show(photo, frame)
     this.feed = null
     for (const board of this.boards) board.visible = true
     for (const video of this.videos) video.visible = false
@@ -153,6 +169,7 @@ export class Panel {
     const k = this.fresh ? 1 : ease
     this.fresh = false
     this.group.visible = this.ghost.visible = true
+    this.photo.update()
     const { group, ghost, slot } = this
     group.position.x += (slot.x - group.position.x) * k
     group.position.y += (slot.y - group.position.y) * k
@@ -168,6 +185,7 @@ export class Panel {
     this.board.dispose()
     this.strip.dispose()
     this.videoFace.dispose()
+    this.photo.dispose()
     disposeMaterials(this.group)
     disposeMaterials(this.ghost)
   }

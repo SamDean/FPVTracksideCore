@@ -31,8 +31,8 @@ async function submit(): Promise<void> {
   <p v-if="connection === 'online' && !info?.raceControlEnabled" class="text-lg text-toned">
     Race control is switched off in FPVTrackside
   </p>
-  <UButton v-if="connection === 'online' && signedIn" variant="ghost" color="neutral" size="lg" :disabled="busy" @click="run(signOut)">
-    Sign out {{ info?.signedInAs }}
+  <UButton v-if="connection === 'online' && signedIn" variant="ghost" color="neutral" size="lg" :disabled="busy" :title="`Signed in as ${info?.signedInAs}`" @click="run(signOut)">
+    Sign out
   </UButton>
   <UModal v-else-if="connection === 'online' && info?.raceControlEnabled && !canControl" v-model:open="open" title="Sign in" description="Use the name and password an admin gave you in FPVTrackside. Race control needs the Operator role.">
     <UButton size="lg" color="neutral" variant="subtle">

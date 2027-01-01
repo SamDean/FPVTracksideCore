@@ -1,8 +1,9 @@
 import {
-  type BufferGeometry, CircleGeometry, type Group, Mesh, MeshBasicMaterial, NoToneMapping, PerspectiveCamera, Points, Raycaster, Scene,
+  type BufferGeometry, CircleGeometry, DoubleSide, type Group, Mesh, MeshBasicMaterial, NoToneMapping, type Object3D, PerspectiveCamera, Points, Raycaster, Scene,
   SRGBColorSpace, Vector2, Vector3, VideoTexture, WebGLRenderer,
 } from 'three'
 import type { VideoFeed } from '../composables/use-video.ts'
+import type { PilotPhoto } from './api-types.ts'
 import { FloorBars } from './arena-bars.ts'
 import { loadArenaFont } from './arena-canvas.ts'
 import { buildHall } from './arena-hall.ts'
@@ -35,7 +36,9 @@ export class ArenaScene {
   private readonly sway = new Vector2()
   private readonly observer: ResizeObserver
   private readonly bars: FloorBars
-  private readonly podium = new Podium()
+  private readonly podium: Podium
+  /** Never shown. They keep every kind of shader on the graphics card, where making one takes a tenth of a second. */
+  private readonly spares: { panel: Panel, group: LapGroup }
   private readonly departing: { panels: Panel[], groups: LapGroup[] } = { panels: [], groups: [] }
   private readonly at = new Vector3(...POSES.live.from)
   private readonly aim = new Vector3(...POSES.live.to)
@@ -56,16 +59,30 @@ export class ArenaScene {
   private lastFrame = 0
   private boardsAt = -Infinity
 
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly videoFor: (channelId: string) => VideoFeed | null) {
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly videoFor: (channelId: string) => VideoFeed | null, private readonly photoOf: (pilotId: string) => PilotPhoto | null) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     this.renderer.toneMapping = NoToneMapping
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
     this.swing = buildHall(this.scene)
     this.shapes = createShapes()
     this.bars = new FloorBars(this.shapes)
+    this.bars.show([{ label: '', bars: [{ id: '', height: 0, color: '#ffffff' }] }])
+    this.bars.show([])
+    this.podium = new Podium(this.shapes)
+    this.spares = { panel: new Panel('', this.shapes, 0), group: new LapGroup(this.shapes) }
+    // Moving pictures have shaders of their own, for live video and for clips.
+    for (const look of [{}, { vertexColors: true, transparent: true, depthWrite: false }]) {
+      const moving = new VideoTexture(document.createElement('video'))
+      moving.colorSpace = SRGBColorSpace
+      const face = new Mesh(this.shapes.photo, new MeshBasicMaterial({ map: moving, side: DoubleSide, forceSinglePass: true, fog: false, ...look }))
+      face.visible = false
+      this.scene.add(face)
+    }
+    this.scene.add(this.spares.panel.group, this.spares.panel.ghost, this.spares.group.group)
     this.scene.add(this.bars.group, this.podium.group)
     this.mark = new Mesh(new CircleGeometry(0.12, 4), new MeshBasicMaterial({ color: '#05161c', fog: false }))
     this.scene.add(this.mark)
+    this.warmUp()
 
     this.observer = new ResizeObserver(() => this.resize())
     this.observer.observe(canvas.parentElement!)
@@ -144,6 +161,8 @@ export class ArenaScene {
     this.keepGroups(new Set(), true)
     for (const panel of this.departing.panels) panel.dispose()
     for (const group of this.departing.groups) group.dispose()
+    this.spares.panel.dispose()
+    this.spares.group.dispose()
     this.bars.dispose()
     this.podium.dispose()
     for (const texture of this.videoTextures.values()) texture.dispose()
@@ -157,6 +176,22 @@ export class ArenaScene {
     for (const shape of Object.values(this.shapes)) shape.dispose()
     this.renderer.dispose()
     this.renderer.forceContextLoss()
+  }
+
+  /** Draws one of everything into a single pixel, so that no shader is made in the middle of a movement. */
+  private warmUp(): void {
+    const hidden: Object3D[] = []
+    const culled: Object3D[] = []
+    this.scene.traverse((part) => {
+      if (!part.visible) hidden.push(part)
+      if (part.frustumCulled) culled.push(part)
+      part.visible = true
+      part.frustumCulled = false
+    })
+    this.renderer.setViewport(0, 0, 1, 1)
+    this.renderer.render(this.scene, this.camera)
+    for (const part of hidden) part.visible = false
+    for (const part of culled) part.frustumCulled = true
   }
 
   private panelFor(id: string): { panel: Panel, isNew: boolean } {
@@ -248,7 +283,7 @@ export class ArenaScene {
         panel.highlight(this.stands(card), card.color)
         if (this.motion) panel.enter()
       }
-      if (panel.card(card.key, card.detail, card.paint)) drawn++
+      if (panel.card(card.key, card.detail, card.paint, card.photo ? this.photoOf(card.id) : null, card.photo ?? null)) drawn++
     }
   }
 
@@ -323,7 +358,7 @@ export class ArenaScene {
       placePanel(panel.slot, pilot.id === featured ? 0 : place++, view.pilots.length)
       if (panel.arrives) panel.enter()
       panel.size = pilot.id === featured ? 'big' : panel.slot.scale < 0.9 ? 'small' : 'row'
-      panel.show(pilot, now, waiting, this.videoFor(pilot.channel.id), this.textureOf)
+      panel.show(pilot, now, waiting, this.videoFor(pilot.channel.id), this.textureOf, this.photoOf(pilot.id))
       this.groups.get(pilot.id)!.show(pilot)
     }
     for (const [element, texture] of this.videoTextures) {

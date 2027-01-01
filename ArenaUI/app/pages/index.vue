@@ -37,6 +37,9 @@ const notice = computed(() => {
   <div :class="arenaFits ? 'pointer-events-none relative h-dvh overflow-hidden' : 'hall'">
     <AppHeader :floating="arenaFits">
       <RaceButtons />
+      <UButton v-if="race?.eventType === 'Training'" size="xl" color="neutral" variant="subtle" to="/training">
+        Training board
+      </UButton>
       <MotionToggle class="ml-2" />
     </AppHeader>
     <RaceStage :arena="arenaFits" :view="view" :title="race?.name ?? ''" :state="state" :waiting="waiting" :shown="shown" :boards="boards" :time-left="limitMs ? timeLeft : undefined">

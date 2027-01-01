@@ -14,6 +14,7 @@ const route = useRoute()
 const router = useRouter()
 const { connection, event } = useFeed()
 const { story, problem } = useMeeting()
+const { photoOf } = usePilots()
 const arena = useArenaFits(() => 0)
 
 const view = computed<View>(() => route.query.view === 'laps' || route.query.view === 'best' ? route.query.view : 'podium')
@@ -83,7 +84,7 @@ const show = computed<Show>(() => {
     pose: view.value === 'best' && !words.value ? POSES.wall : view.value === 'laps' ? POSES.laps : podium.length ? POSES.podium : POSES.run,
     text: story.value ? namesIn(story.value) : '',
     cards: cards.value,
-    podium: podium.map(({ pilot, position, time, detail }) => ({ id: `${race!.race.id}${pilot.id}`, position, name: pilot.name, color: pilot.color, ink: pilot.ink, time, detail })),
+    podium: podium.map(({ pilot, position, time, detail }) => ({ id: `${race!.race.id}${pilot.id}`, photo: photoOf(pilot.id), position, name: pilot.name, color: pilot.color, ink: pilot.ink, time, detail })),
     laps: race?.flown && !longRace.value ? race.view : null,
     floor: (race && longRace.value) ?? [],
     highlight: attended.value,
@@ -202,6 +203,7 @@ const plainRows = computed(() => (picked.value?.view.pilots ?? []).map(pilot => 
             :style="{ background: `linear-gradient(${place.pilot.color} 86%, color-mix(in srgb, ${place.pilot.color} 45%, #05161c))`, color: place.pilot.ink, order: [2, 1, 3, 4][i] }"
           >
             <b>{{ place.position }}</b>
+            <PilotPhoto :pilot="place.pilot.id" class="absolute top-0 right-0 h-16 w-12" />
             <span class="name">{{ place.pilot.name }}</span>
             <span class="time">{{ place.time }}</span>
           </li>
@@ -284,6 +286,7 @@ main > .above-table {
 }
 
 .step {
+  position: relative;
   display: grid;
   align-content: start;
   padding: 0.6rem;

@@ -1,4 +1,5 @@
 import { CanvasTexture, SRGBColorSpace } from 'three'
+import type { Frame } from './arena-photo.ts'
 import { type Board, formatLap, type PilotState } from './race-state.ts'
 
 // Everything the arena writes on a screen or the floor. Each surface is redrawn only when what it says changes.
@@ -93,12 +94,17 @@ function mainText(board: Board, pilot: PilotState): string {
   return formatLap(board.ms, board.kind === 'clock' ? 1 : 2)
 }
 
+/** Where a pilot's photo goes on their board: right of the large time, which keeps its size. */
+export function boardPhoto(pilot: PilotState, board: Board): Frame {
+  return board.kind === 'waiting' && pilot.bestMs === null ? { x: 420, y: 10, width: 348, height: 342 } : { x: 546, y: 10, width: 222, height: 250 }
+}
+
 /** The timing board shown where a pilot has no video. 768 by 432, with the bottom 80 under the name strip. */
-export function drawBoard(target: DrawnTexture, pilot: PilotState, board: Board, size: ScreenSize): void {
+export function drawBoard(target: DrawnTexture, pilot: PilotState, board: Board, size: ScreenSize, photo: Frame | null): void {
   const main = mainText(board, pilot)
   const last = formatLap(pilot.lastMs)
   const best = formatLap(pilot.bestMs)
-  const key = `${board.kind}|${board.title}|${main}|${last}|${best}|${pilot.color}|${pilot.channel.label}|${size}`
+  const key = `${board.kind}|${board.title}|${main}|${last}|${best}|${pilot.color}|${pilot.channel.label}|${size}|${photo?.x}`
   target.draw(key, size === 'big' ? 2 : 1, (c, width, height) => {
     const text = BOARD_TEXT[size]
     const flash = board.kind === 'lap' || board.kind === 'fastest'
@@ -114,12 +120,13 @@ export function drawBoard(target: DrawnTexture, pilot: PilotState, board: Board,
     c.textBaseline = 'alphabetic'
     c.textAlign = 'right'
     c.fillStyle = soft
+    const edge = photo ? photo.x + 24 : width
     const corner = board.kind === 'waiting' ? `${pilot.channel.frequency} MHz` : pilot.channel.label
-    const cornerWidth = write(c, corner, width - 34, 28 + text.title * 0.86, 500, text.title, 300)
+    const cornerWidth = write(c, corner, edge - 34, 28 + text.title * 0.86, 500, text.title, 300)
     c.textAlign = 'left'
-    write(c, board.title, 34, 28 + text.title * 0.86, 600, text.title, width - 92 - cornerWidth)
+    write(c, board.title, 34, 28 + text.title * 0.86, 600, text.title, edge - 92 - cornerWidth)
     c.fillStyle = ink
-    write(c, main, 28, text.mainY, 700, text.main, width - 56)
+    write(c, main, 28, text.mainY, 700, text.main, edge - 46)
 
     if (board.kind === 'waiting' && pilot.bestMs === null) return
     const y = size === 'small' ? 336 : 318

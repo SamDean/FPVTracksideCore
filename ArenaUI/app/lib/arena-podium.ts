@@ -1,10 +1,13 @@
 import { BoxGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three'
+import type { PilotPhoto } from './api-types.ts'
 import { DrawnTexture, write } from './arena-canvas.ts'
 import { FLOOR } from './arena-hall.ts'
-import { REFLECTION } from './arena-shapes.ts'
+import { PhotoFace } from './arena-photo.ts'
+import { REFLECTION, type Shapes } from './arena-shapes.ts'
 
 export interface PodiumStep {
   id: string
+  photo: PilotPhoto | null
   position: number
   name: string
   color: string
@@ -21,10 +24,12 @@ const HEIGHTS = [5.5, 4.35, 3.55]
 const FACE = HEIGHTS[0]!
 /** The shading starts below the text, so the text keeps its contrast. */
 const TEXT_END = 645
+/** Beside the position, above the name. */
+const PHOTO = { x: 270, y: 0, width: 490, height: 350 }
 /** The winner in the middle, then left, right, and further left. */
 const PLACES = [0, -1, 1, -2]
 
-interface Block { group: Group, ghost: Group, face: PlaneGeometry, text: DrawnTexture, body: MeshBasicMaterial[], shown: PodiumStep | null, next: PodiumStep | null, height: number }
+interface Block { group: Group, ghost: Group, face: PlaneGeometry, text: DrawnTexture, photo: PhotoFace, tall: number, body: MeshBasicMaterial[], shown: PodiumStep | null, next: PodiumStep | null, height: number }
 
 /** Solid blocks in the pilots' colours. Each sinks into the floor and rises again when its pilot changes. */
 export class Podium {
@@ -33,17 +38,17 @@ export class Podium {
   private readonly box = new BoxGeometry(WIDTH, 1, DEPTH)
   private count = 0
 
-  constructor() {
+  constructor(private readonly shapes: Shapes) {
     this.box.translate(0, 0.5, 0)
     const shade = [0.5, 0.5, 1, 1, 0.8, 0.8]
     this.box.setAttribute('color', new Float32BufferAttribute(shade.flatMap(light => Array.from({ length: 12 }, () => light)), 3))
     this.group.position.z = Z
+    for (let i = 0; i < PLACES.length; i++) this.addBlock()
   }
 
   show(steps: PodiumStep[]): void {
     this.count = Math.min(steps.length, PLACES.length)
-    for (let i = 0; i < Math.max(this.count, this.blocks.length); i++) {
-      const block = this.blocks[i] ?? this.addBlock()
+    for (const [i, block] of this.blocks.entries()) {
       const next = i < this.count ? steps[i]! : null
       block.next = next
       if (!next || block.shown?.id !== next.id) continue
@@ -69,6 +74,8 @@ export class Podium {
         block.height = instant && block.shown ? HEIGHTS[Math.min(HEIGHTS.length, block.shown.position) - 1]! : 0
         if (block.shown) this.paint(block)
       }
+      if (!block.shown) block.photo.show(null, null)
+      block.photo.update()
       const standing = !!block.shown && block.height > 0.01
       block.group.visible = block.ghost.visible = standing
       block.group.scale.y = Math.max(0.001, block.height)
@@ -81,6 +88,7 @@ export class Podium {
     for (const block of this.blocks) {
       block.face.dispose()
       block.text.dispose()
+      block.photo.dispose()
       for (const group of [block.group, block.ghost]) {
         group.traverse((part) => {
           if (part instanceof Mesh) (part.material as MeshBasicMaterial).dispose()
@@ -89,7 +97,7 @@ export class Podium {
     }
   }
 
-  private addBlock(): Block {
+  private addBlock(): void {
     const text = new DrawnTexture(760, 1100)
     const face = new PlaneGeometry(WIDTH, 1)
     face.translate(0, 0.5, DEPTH / 2 + 0.01)
@@ -105,9 +113,10 @@ export class Podium {
       this.group.add(group)
       return group
     }) as [Group, Group]
-    const block: Block = { group: copies[0], ghost: copies[1], face, text, body, shown: null, next: null, height: 0 }
+    // The blocks are one unit high and stretched, so the photo is laid for the height it will have.
+    const photo = new PhotoFace(copies, this.shapes, (x, y) => [(x / 760 - 0.5) * WIDTH, 1 - y / 200 / block.tall, DEPTH / 2 + 0.02])
+    const block: Block = { group: copies[0], ghost: copies[1], face, text, photo, tall: FACE, body, shown: null, next: null, height: 0 }
     this.blocks.push(block)
-    return block
   }
 
   private paint(block: Block): void {
@@ -119,6 +128,11 @@ export class Podium {
     uv.setY(2, 1 - height / FACE)
     uv.setY(3, 1 - height / FACE)
     uv.needsUpdate = true
+    block.photo.show(step.photo, PHOTO)
+    if (block.tall !== height) {
+      block.tall = height
+      block.photo.lay(PHOTO)
+    }
     block.text.draw(JSON.stringify(step), 1, (c, w, h) => {
       c.fillStyle = step.color
       c.fillRect(0, 0, w, h)

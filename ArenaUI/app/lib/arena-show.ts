@@ -1,5 +1,6 @@
 import type { Paint } from './arena-canvas.ts'
 import type { FloorGroup } from './arena-bars.ts'
+import type { Frame } from './arena-photo.ts'
 import type { PodiumStep } from './arena-podium.ts'
 import type { Slot } from './arena-layout.ts'
 import type { RaceView } from './race-state.ts'
@@ -27,6 +28,8 @@ export interface Card {
   /** Pixels per unit of a 768 by 432 drawing. */
   detail: number
   paint: Paint
+  /** Room the drawing leaves for a photo of the pilot this screen is named after. */
+  photo?: Frame | null
 }
 
 /** What a page puts in the arena. Screens and columns that stay from one to the next glide to their new places. */

@@ -9,7 +9,7 @@ export interface Resource<T> {
 }
 
 /** Reads an API path now, whenever it changes, and every `everyMs` while the page is showing. A null path reads nothing. */
-export function useResource<T>(path: MaybeRefOrGetter<string | null>, everyMs = 5000): Resource<T> {
+export function useResource<T>(path: MaybeRefOrGetter<string | null>, everyMs: MaybeRefOrGetter<number> = 5000): Resource<T> {
   const data: ShallowRef<T | null> = shallowRef(null)
   const error = ref<string | null>(null)
   const loading = ref(true)
@@ -36,7 +36,7 @@ export function useResource<T>(path: MaybeRefOrGetter<string | null>, everyMs = 
       error.value = cause instanceof ApiError ? cause.message : String(cause)
     }
     loading.value = false
-    timer = setTimeout(refresh, everyMs)
+    timer = setTimeout(refresh, toValue(everyMs))
   }
 
   watch(() => toValue(path), () => {

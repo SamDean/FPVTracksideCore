@@ -1,6 +1,7 @@
 <script setup lang="ts">
 const { event } = useFeed()
 useVideo()
+startPilots()
 useLiveClock()
 useMotion()
 const stage = useStage()

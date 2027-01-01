@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { firstTileLap, groupScale, groupX, layGroups, neighbours, placeOnWall, placePanel, type Slot, tilePitch, tilesPerPilot, videoEdges, wallFor } from '../app/lib/arena-layout.ts'
+import { firstTileLap, groupScale, groupX, layGroups, neighbours, photoCrop, placeOnWall, placePanel, type Slot, tilePitch, tilesPerPilot, videoEdges, wallFor } from '../app/lib/arena-layout.ts'
 import type { PilotState, RaceView } from '../app/lib/race-state.ts'
 
 const near = (actual: number, expected: number): void => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} is not ${expected}`)
@@ -95,5 +95,16 @@ test('groups of columns fit the floor without touching', () => {
     const { pitch, groups } = layGroups(sizes, 14.8)
     assert.ok(groups[0]!.start > -7.5 && groups.at(-1)!.start + (sizes.at(-1)! - 1) * pitch < 7.5)
     groups.slice(1).forEach((group, i) => assert.ok(group.start - (groups[i]!.start + (sizes[i]! - 1) * pitch) > pitch * 1.5))
+  }
+})
+
+test('a photo keeps its proportions in any place, and the face stays in it', () => {
+  for (const photo of [4 / 3, 3 / 4, 16 / 9, 9 / 16, 1, 4]) {
+    for (const place of [222 / 250, 490 / 350, 1, 2 / 3, 268 / 202]) {
+      const crop = photoCrop(photo, place)
+      near(crop.width * photo / crop.height, place)
+      assert.ok(crop.x >= 0 && crop.y >= 0 && crop.x + crop.width < 1 + 1e-9 && crop.y + crop.height < 1 + 1e-9)
+      assert.ok(crop.y < 0.3 && crop.y + crop.height > 0.45, `${photo} in ${place} shows ${crop.y} to ${crop.y + crop.height}`)
+    }
   }
 })

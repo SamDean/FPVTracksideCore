@@ -1,4 +1,4 @@
-import { BoxGeometry, Float32BufferAttribute, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Texture } from 'three'
+import { BoxGeometry, BufferAttribute, Float32BufferAttribute, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Texture } from 'three'
 import { fadeTexture } from './arena-hall.ts'
 
 // The few shapes everything in the arena is made of. Made once and shared.
@@ -7,7 +7,7 @@ export const WIDTH = 4.2
 export const HEIGHT = WIDTH * 9 / 16
 export const TILE = 0.44
 export const REFLECTION = 0.16
-const BEND = 10.5
+export const BEND = 10.5
 const STRIP = 0.44
 
 /** A flat rectangle bent round the viewer, like the arena's screens. */
@@ -33,6 +33,21 @@ function columnGeometry(): BoxGeometry {
   return geometry
 }
 
+export const PHOTO_ACROSS = 8
+export const PHOTO_DOWN = 6
+
+function photoGeometry(): PlaneGeometry {
+  const geometry = new PlaneGeometry(1, 1, PHOTO_ACROSS, PHOTO_DOWN)
+  const colors = new Float32Array((PHOTO_ACROSS + 1) * (PHOTO_DOWN + 1) * 4).fill(1)
+  for (let i = 0; i < colors.length / 4; i++) {
+    const across = (i % (PHOTO_ACROSS + 1)) / PHOTO_ACROSS
+    const up = 1 - Math.floor(i / (PHOTO_ACROSS + 1)) / PHOTO_DOWN
+    colors[i * 4 + 3] = Math.min(1, across * 4) * Math.min(1, up * 3)
+  }
+  geometry.setAttribute('color', new BufferAttribute(colors, 4))
+  return geometry
+}
+
 export interface Shapes {
   face: PlaneGeometry
   strip: PlaneGeometry
@@ -40,6 +55,8 @@ export interface Shapes {
   column: BoxGeometry
   tile: PlaneGeometry
   name: PlaneGeometry
+  /** For a photo: fades out on the left and below. Cloned, as each lies somewhere else. */
+  photo: PlaneGeometry
   fade: Texture
   empty: MeshBasicMaterial
 }
@@ -54,6 +71,7 @@ export function createShapes(): Shapes {
     column: columnGeometry(),
     tile: new PlaneGeometry(TILE, TILE),
     name,
+    photo: photoGeometry(),
     fade: fadeTexture(1, 0.35),
     empty: new MeshBasicMaterial({ color: '#2a6475', transparent: true, depthWrite: false, fog: false }),
   }

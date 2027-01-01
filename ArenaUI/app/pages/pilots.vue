@@ -15,6 +15,8 @@ const router = useRouter()
 const { connection, event } = useFeed()
 const { story, problem } = useMeeting()
 const arena = useArenaFits(() => 0)
+const { photoOf } = usePilots()
+const hasPhoto = (pilot: PilotStory): boolean => !!photoOf(pilot.id)
 const search = ref('')
 const attended = ref<string | null>(null)
 
@@ -61,19 +63,19 @@ const cards = computed<Card[]>(() => {
     return found.value.map((pilot, i) => {
       const place = slot()
       placeOnWall(place, i, found.value.length, wall)
-      return { id: pilot.id, color: pilot.color, slot: place, detail: wall.scale > 0.9 ? 1 : 0.75, ...pilotCard(pilot) }
+      return { id: pilot.id, color: pilot.color, slot: place, detail: wall.scale > 0.9 ? 1 : 0.75, ...pilotCard(pilot, hasPhoto(pilot)) }
     })
   }
   const place = slot()
   placePanel(place, 0, 1)
   const around = neighbours(pilots.value.indexOf(main), pilots.value.length, ROW)
   return [
-    { id: main.id, color: main.color, picks: false, slot: place, detail: 2, ...pilotScreen(main, story.value.runLaps) },
+    { id: main.id, color: main.color, picks: false, slot: place, detail: 2, ...pilotScreen(main, story.value.runLaps, hasPhoto(main)) },
     ...around.map((index, i): Card => {
       const pilot = pilots.value[index]!
       const at = slot()
       placePanel(at, i + 1, around.length + 1)
-      return { id: pilot.id, color: pilot.color, slot: at, detail: 1, ...pilotCard(pilot) }
+      return { id: pilot.id, color: pilot.color, slot: at, detail: 1, ...pilotCard(pilot, hasPhoto(pilot)) }
     }),
   ]
 })
@@ -172,6 +174,9 @@ const plainFlights = computed(() => {
         <p v-if="facts.catchPhrase" class="text-toned">
           “{{ facts.catchPhrase }}”
         </p>
+        <p v-if="facts.places && hasPhoto(picked)">
+          Finished <b>{{ facts.places }}</b>
+        </p>
         <dl class="sr-only">
           <dt>Best lap</dt><dd>{{ formatLap(picked.bestMs) }}</dd>
           <dt>Best {{ story!.runLaps }} laps in a row</dt><dd>{{ formatLap(picked.runMs) }}</dd>
@@ -208,11 +213,12 @@ const plainFlights = computed(() => {
       </p>
       <div v-else-if="picked && facts" class="space-y-5">
         <div class="p-4" :style="{ background: picked.color, color: picked.ink }">
-          <div class="flex items-baseline justify-between gap-3">
-            <h1 class="text-4xl leading-tight font-bold wrap-anywhere">
+          <div class="flex items-start gap-3">
+            <h1 class="min-w-0 flex-1 text-4xl leading-tight font-bold wrap-anywhere">
               {{ picked.name }}
             </h1>
             <b class="text-3xl">{{ picked.channel?.label }}</b>
+            <PilotPhoto :pilot="picked.id" class="-mt-4 -mr-4 h-32 w-28" />
           </div>
           <p class="mt-3 text-xl font-semibold">
             Best lap
@@ -259,10 +265,11 @@ const plainFlights = computed(() => {
         </p>
         <ul class="grid grid-cols-2 gap-2">
           <li v-for="pilot in found" :key="pilot.id">
-            <NuxtLink :id="`pilot-${pilot.id}`" :to="{ query: { pilot: pilot.id } }" class="block h-full p-3" :style="{ background: pilot.color, color: pilot.ink }">
+            <NuxtLink :id="`pilot-${pilot.id}`" :to="{ query: { pilot: pilot.id } }" class="relative block h-full p-3" :style="{ background: pilot.color, color: pilot.ink }">
               <span class="flex items-baseline gap-2 text-xl font-bold"><span class="truncate">{{ pilot.name }}</span><span class="ml-auto font-semibold">{{ pilot.channel?.label }}</span></span>
               <span class="block text-base font-semibold">{{ pilot.bestMs === null ? 'No laps yet' : 'Best lap' }}</span>
               <span v-if="pilot.bestMs !== null" class="block text-5xl leading-none font-bold">{{ formatLap(pilot.bestMs) }}</span>
+              <PilotPhoto v-if="formatLap(pilot.bestMs).length < 6" :pilot="pilot.id" class="absolute right-0 bottom-0 h-13 w-10" />
             </NuxtLink>
           </li>
         </ul>

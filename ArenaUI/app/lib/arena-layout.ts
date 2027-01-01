@@ -75,6 +75,18 @@ export function videoEdges(crop: Crop, videoWidth: number, videoHeight: number, 
   }
 }
 
+/** Leaves a little off the whole height, which brings a face nearer on a small screen. */
+const PHOTO_HEIGHT = 0.84
+/** Faces are a bit above the middle of most pictures of people. */
+const FACE_AT = 0.38
+
+/** The part of a photo to show in a place of another shape: around the face, never stretched. Both shapes are width over height. */
+export function photoCrop(photo: number, place: number): Crop {
+  const height = Math.min(PHOTO_HEIGHT, photo / place)
+  const width = height * place / photo
+  return { x: (1 - width) / 2, y: Math.min(1 - height, Math.max(0, FACE_AT - height / 2)), width, height }
+}
+
 const WALL = { radius: 14, centre: 6, arc: 24.6, bottom: 0.55, top: 9.5 }
 /** The fewest columns a group is given space for. */
 const LABEL_ROOM = 3

@@ -5,12 +5,13 @@ import { ArenaScene } from '~/lib/arena-scene'
 const props = defineProps<{ stage: Stage }>()
 const canvas = useTemplateRef('canvas')
 const { videoFor } = useVideo()
+const { photoOf } = usePilots()
 const { motion } = useMotion()
 let scene: ArenaScene | null = null
 
 onMounted(() => {
   try {
-    scene = new ArenaScene(canvas.value!, videoFor)
+    scene = new ArenaScene(canvas.value!, videoFor, photoOf)
   }
   catch (error) {
     console.warn('The 3D arena can\'t be drawn here', error)

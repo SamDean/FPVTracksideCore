@@ -34,6 +34,9 @@ export interface EventInfo {
   pilotCount: number
 }
 
+/** A picture, or a silent clip when `video` is set. The address changes when the file does. */
+export interface PilotPhoto { url: string, video: boolean, flipped: boolean, mirrored: boolean }
+
 export interface Pilot {
   id: string
   name: string
@@ -42,6 +45,7 @@ export interface Pilot {
   aircraft: string | null
   catchPhrase: string | null
   practicePilot: boolean
+  photo: PilotPhoto | null
   channel: Channel | null
 }
 
@@ -121,6 +125,26 @@ export interface Meeting {
   rounds: Round[]
   races: Race[]
 }
+
+export interface TrainingStanding {
+  pilotId: string
+  name: string
+  /** Adjusted time is real time divided by this. */
+  scale: number
+  /** A longer gap than this between laps counts as another pack. */
+  packTimeSeconds: number
+  laps: number
+  packs: number
+  /** By adjusted time. Null without a lap. */
+  position: number | null
+  bestSeconds: number | null
+  adjustedSeconds: number | null
+  gapUpSeconds: number | null
+  gapDownSeconds: number | null
+}
+
+/** One training day, best adjusted time first. The date is null when nobody has trained. */
+export interface Training { date: string | null, pilots: TrainingStanding[] }
 
 export interface RaceControl {
   state: ControlState

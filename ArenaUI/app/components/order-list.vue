@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { formatLap, type RaceView } from '~/lib/race-state'
+import { formatLap, type PilotState, type RaceView } from '~/lib/race-state'
 
 const props = defineProps<{ view: RaceView, pinned: string | null }>()
 const emit = defineEmits<{ pick: [pilotId: string] }>()
 
+const { photoOf } = usePilots()
+/** The longest names need the room more than a photo does. */
+const hasPhoto = (pilot: PilotState): boolean => pilot.name.length <= 13 && !!photoOf(pilot.id)
 /** Long names get smaller before they are cut short. */
-const nameSize = (name: string): string => `${Math.max(0.72, Math.min(1, 17 / name.length))}em`
+const nameSize = (pilot: PilotState): string => `${Math.max(0.72, Math.min(1, (hasPhoto(pilot) ? 10 : 17) / pilot.name.length))}em`
 const measure = computed(() => ({ race: 'Gap', timetrial: props.view.targetLaps > 1 ? `Best ${props.view.targetLaps}` : 'Best', practice: 'Best' })[props.view.mode])
 </script>
 
@@ -22,8 +25,9 @@ const measure = computed(() => ({ race: 'Gap', timetrial: props.view.targetLaps 
         >
           <b class="place" :style="{ background: pilot.color, color: pilot.ink }">{{ pilot.position }}</b>
           <span class="name">
-            <span class="truncate" :style="{ fontSize: nameSize(pilot.name) }">{{ pilot.name }}</span>
+            <span class="truncate" :style="{ fontSize: nameSize(pilot) }">{{ pilot.name }}</span>
             <UIcon v-if="pinned === pilot.id" name="i-lucide-pin" class="pin" />
+            <PilotPhoto v-if="hasPhoto(pilot)" :pilot="pilot.id" class="photo" />
           </span>
           <span class="last"><span class="sr-only">last lap </span>{{ formatLap(pilot.lastMs) }}</span>
           <b class="gap"><span class="sr-only">{{ measure }} </span>{{ pilot.gapText }}</b>
@@ -87,6 +91,12 @@ const measure = computed(() => ({ race: 'Gap', timetrial: props.view.targetLaps 
   align-items: center;
   gap: 0.3em;
   line-height: 1.3;
+}
+
+.photo {
+  width: calc(var(--pitch) - 4 * var(--u));
+  height: calc(var(--pitch) - 4 * var(--u));
+  margin-left: auto;
 }
 
 .pin {

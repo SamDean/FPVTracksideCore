@@ -105,7 +105,7 @@ html[data-motion='off'] *::after {
     animation: arrive 0.5s ease-out backwards;
   }
 
-  :is(a, button, input, [tabindex]) {
+  :is(a, button, input, select, [tabindex]) {
     pointer-events: auto;
   }
 }
