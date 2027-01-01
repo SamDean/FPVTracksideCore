@@ -55,6 +55,10 @@ let clockRaceId: string | null = null
 let signature = ''
 let started = false
 let wake: (() => void) | null = null
+/** FPVTrackside's word that something changed, which beats asking. Asking carries on, less often, in case it is missed. */
+let changes: EventSource | null = null
+/** Something changed during a read, which may have been too early to see it. */
+let again = false
 const away = ref<string | null>(null)
 const quiet = ref(0)
 let eventText = ''
@@ -134,7 +138,23 @@ function clearRace(): void {
   signature = ''
 }
 
+/** Browsers allow few connections, so a page nobody sees doesn't hold one. */
+function listen(): void {
+  if (document.hidden) {
+    changes?.close()
+    changes = null
+  }
+  else if (!changes || changes.readyState === EventSource.CLOSED) {
+    changes = new EventSource('/api/v1/changes')
+    changes.onmessage = () => {
+      again = true
+      wake?.()
+    }
+  }
+}
+
 async function poll(): Promise<void> {
+  again = false
   if ((connection.value !== 'online' || performance.now() - eventReadAt > EVENT_MS) && !await readEvent()) return clearRace()
   const next = await readControl()
   const current = next.currentRace
@@ -161,10 +181,13 @@ async function poll(): Promise<void> {
     })
   }
   connection.value = 'online'
+  listen()
 }
 
 function delay(): number {
   if (document.hidden) return 5000
+  if (again && connection.value === 'online') return 0
+  if (changes?.readyState === EventSource.OPEN) return 1000
   if (connection.value !== 'online') return 2000
   const state = control.value?.state
   return state === 'running' || state === 'starting' ? 400 : 1000
@@ -245,7 +268,10 @@ export function useFeed(): Feed {
   if (!started) {
     started = true
     void run()
-    document.addEventListener('visibilitychange', () => wake?.())
+    document.addEventListener('visibilitychange', () => {
+      listen()
+      wake?.()
+    })
   }
 
   const canControl = computed(() => connection.value === 'online' && !!info.value?.raceControlEnabled && ['operator', 'admin'].includes(info.value.role))

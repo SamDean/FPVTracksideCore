@@ -120,6 +120,21 @@ namespace UI.Tests
                 foreach (string field in new[] { "filename", "name" })
                     Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"key\":0,\"values\":{\"" + field + "\":\"" + file + "\"}}]")).Item1);
 
+            // Pages that stay connected hear about changes and don't hold up anyone else.
+            using (var first = new StreamReader(await http.GetStreamAsync("../changes")))
+            using (var second = new StreamReader(await http.GetStreamAsync("../changes")))
+            {
+                foreach (StreamReader page in new[] { first, second })
+                    Assert.Equal("data: changed", await page.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                await http.GetStringAsync("gates");
+                server.Changes.Signal();
+                foreach (StreamReader page in new[] { first, second })
+                {
+                    await page.ReadLineAsync();
+                    Assert.Equal("data: changed", await page.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5)));
+                }
+            }
+
             // A refused save leaves what was offered as it was.
             string from = (string)JArray.Parse(await http.GetStringAsync("found/available"))[0]["from"];
             revision = (string)JObject.Parse(await http.GetStringAsync("found"))["revision"];
@@ -135,6 +150,10 @@ namespace UI.Tests
             Webb.Api.ApiUsers.SetTrustThisMachine(false);
             Assert.Equal(HttpStatusCode.Unauthorized, await Status("video?cameras=all"));
             Assert.Equal(HttpStatusCode.OK, await Status("video"));
+
+            using var still = new StreamReader(await http.GetStreamAsync("../changes"));
+            await still.ReadLineAsync();
+            Assert.True(await Task.Run(server.Stop).WaitAsync(TimeSpan.FromSeconds(10)));
         }
     }
 }

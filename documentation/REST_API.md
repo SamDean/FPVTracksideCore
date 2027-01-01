@@ -226,6 +226,7 @@ Invalidations are recorded as `Marshall`. This is the call external lap-review t
 ### Race control
 | | | |
 |---|---|---|
+| `GET /changes` | | Stays open and sends `data: changed` ([server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events)) when a lap, race or its pilots change, so you needn't poll. Read `/race-control` when it does |
 | `GET /race-control` | | What the race-director screen is doing: `none` / `ready` / `starting` / `running` / `finished`, the selected and next race, elapsed time |
 | `PUT /race-control/current` | W | Select a race (`{"raceId": "…"}`, or `null` to clear) |
 | `POST /race-control/next` · `/previous` | W | Select the next / previous race |

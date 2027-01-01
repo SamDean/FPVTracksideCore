@@ -58,6 +58,7 @@ namespace Webb
         // Opens the port again after ThisMachineOnly changes. The listener thread does the rest.
         public void Relisten()
         {
+            Changes?.Close();
             listener?.Abort();
         }
 
@@ -67,6 +68,9 @@ namespace Webb
 
         // The REST API under /api/v1 (see documentation/REST_API.md).
         public Api.RestApi RestApi { get; private set; }
+
+        // Null on the event selection screen.
+        public Api.ChangeFeed Changes { get; private set; }
 
         // invokeOnUIThread runs an action on the app's UI/game-loop thread. The
         // REST API runs every call through it, because RaceLib isn't safe to
@@ -78,6 +82,7 @@ namespace Webb
             this.eventManager = eventManager;
             this.soundManager = soundManager;
             this.raceControl = raceControl;
+            Changes = new Api.ChangeFeed(eventManager);
             RestApi = new Api.RestApi(eventManager, raceControl, invokeOnUIThread,
                 () => eventManager.EventId == Guid.Empty ? null : Path.Combine(EventsPath(), eventManager.EventId.ToString()), appControl, soundManager);
         }
@@ -116,6 +121,7 @@ namespace Webb
         public void Dispose() 
         {
             Stop();
+            Changes?.Dispose();
             RestApi?.Dispose();
         }
 
@@ -191,6 +197,7 @@ namespace Webb
                             return;
                         }
                         listener = current;
+                        Changes?.Open();
                     }
                 }
 
@@ -280,6 +287,9 @@ namespace Webb
             // Other sites may read public results, but only once the server has been opened to the network.
             if (!ThisMachineOnly)
                 response.AppendHeader("Access-Control-Allow-Origin", "*");
+
+            if (Changes != null && Changes.TryKeep(context))
+                return;
 
             byte[] buffer = Response(context);
             // Get a response stream and write the response to it.
@@ -624,6 +634,7 @@ namespace Webb
         public bool Stop()
         {
             stopping?.Cancel();
+            Changes?.Close();
             lock (listenerLock)
             {
                 running = false;
