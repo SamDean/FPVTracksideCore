@@ -92,6 +92,12 @@ namespace DB.JSON
 
         public virtual IDatabaseCollection<T> GetCollection<T>() where T : RaceLib.BaseObject, new()
         {
+            return GetCollection<T>(this);
+        }
+
+        // references: where the objects that these refer to are found.
+        internal IDatabaseCollection<T> GetCollection<T>(ICollectionDatabase references) where T : RaceLib.BaseObject, new()
+        {
             if (typeof(T) == typeof(RaceLib.Patreon))
                 return new ConvertedCollection<RaceLib.Patreon, Patreon>(Patreons, null) as IDatabaseCollection<T>;
             
@@ -99,37 +105,37 @@ namespace DB.JSON
                 return new ConvertedCollection<RaceLib.Sponsor, Sponsor>(Sponsors, null) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Event))
-                return new ConvertedCollection<RaceLib.Event, Event>(Events, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Event, Event>(Events, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Club))
-                return new ConvertedCollection<RaceLib.Club, Club>(Clubs, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Club, Club>(Clubs, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Pilot))
-                return new ConvertedCollection<RaceLib.Pilot, Pilot>(Pilots, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Pilot, Pilot>(Pilots, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Channel))
-                return new ConvertedCollection<RaceLib.Channel, Channel>(Channels, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Channel, Channel>(Channels, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Race))
-                return new ConvertedCollection<RaceLib.Race, Race>(Races, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Race, Race>(Races, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Round))
-                return new ConvertedCollection<RaceLib.Round, Round>(Rounds, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Round, Round>(Rounds, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Stage))
-                return new ConvertedCollection<RaceLib.Stage, Stage>(Stages, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Stage, Stage>(Stages, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Result))
-                return new ConvertedCollection<RaceLib.Result, Result>(Results, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Result, Result>(Results, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.FinalResult))
-                return new ConvertedCollection<RaceLib.FinalResult, FinalResult>(FinalResults, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.FinalResult, FinalResult>(FinalResults, references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Detection))
-                return new ConvertedCollection<RaceLib.Detection, Detection>(new DetectionCollection(Races), this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Detection, Detection>(new DetectionCollection(Races), references) as IDatabaseCollection<T>;
 
             if (typeof(T) == typeof(RaceLib.Track))
-                return new ConvertedCollection<RaceLib.Track, Track>(Tracks, this) as IDatabaseCollection<T>;
+                return new ConvertedCollection<RaceLib.Track, Track>(Tracks, references) as IDatabaseCollection<T>;
 
             if (typeof(RaceLib.PilotChannel).IsAssignableFrom(typeof(T)))
                 return new DummyCollection<T>();
@@ -160,35 +166,45 @@ namespace DB.JSON
 
         IEnumerable<RaceLib.Race> ICollectionDatabase.LoadRaces()
         {
-            return Races.All().Convert(this);
+            return Races.All().Convert(new LoadingDatabase(this));
         }
 
         IEnumerable<RaceLib.Result> ICollectionDatabase.LoadResults()
         {
-            return Results.All().Convert(this);
+            return Results.All().Convert(new LoadingDatabase(this));
         }
     }
 
 
-    public class JSONDatabaseConvertedCached : JSONDatabaseConverted
+    // For loading many objects at once. Those that refer to the same event, race or pilot get the same one,
+    // where each would otherwise get a copy built for it.
+    public class LoadingDatabase : ICollectionDatabase
     {
-        private Dictionary<Type, object> cache;
+        private readonly JSONDatabaseConverted database;
+        private readonly Dictionary<Type, object> collections = new Dictionary<Type, object>();
 
-        public JSONDatabaseConvertedCached(DirectoryInfo dataDirectory) 
-            : base(dataDirectory)
+        public int Version { get { return database.Version; } }
+
+        public LoadingDatabase(JSONDatabaseConverted database)
         {
-            cache = new Dictionary<Type, object>();
+            this.database = database;
         }
 
-        public override IDatabaseCollection<T> GetCollection<T>()
+        public IDatabaseCollection<T> GetCollection<T>() where T : RaceLib.BaseObject, new()
         {
-            object collection;
-            if (!cache.TryGetValue(typeof(T), out collection))
+            if (!collections.TryGetValue(typeof(T), out object collection))
             {
-                collection = new CacheCollection<T>(base.GetCollection<T>());
-                cache.Add(typeof(T), collection);
+                collection = new LoadingCollection<T>(database.GetCollection<T>(this));
+                collections.Add(typeof(T), collection);
             }
-            return collection as IDatabaseCollection<T>;
+            return (IDatabaseCollection<T>)collection;
         }
+
+        public void Init(Guid eventId) { throw new NotSupportedException(); }
+        public IEnumerable<RaceLib.SimpleEvent> GetSimpleEvents() { throw new NotSupportedException(); }
+        public RaceLib.Event LoadEvent() { throw new NotSupportedException(); }
+        public IEnumerable<RaceLib.Race> LoadRaces() { throw new NotSupportedException(); }
+        public IEnumerable<RaceLib.Result> LoadResults() { throw new NotSupportedException(); }
+        public void Dispose() { }
     }
 }

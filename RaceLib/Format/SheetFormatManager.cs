@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -111,6 +112,9 @@ namespace RaceLib.Format
             Clear();
         }
 
+        // Reading them all takes about a second, and every event opened needs the list.
+        private static readonly ConcurrentDictionary<(string Path, DateTime Changed), SheetFile> read = new ConcurrentDictionary<(string, DateTime), SheetFile>();
+
         private IEnumerable<SheetFile> GetSheetFiles(DirectoryInfo directory)
         {
             if (directory.Exists)
@@ -123,7 +127,7 @@ namespace RaceLib.Format
                     SheetFile sheetFile = null;
                     try
                     {
-                        sheetFile = new SheetFile(fileInfo);
+                        sheetFile = read.GetOrAdd((fileInfo.FullName, fileInfo.LastWriteTimeUtc), f => new SheetFile(fileInfo));
                     }
                     catch (Exception e)
                     {
@@ -297,7 +301,7 @@ namespace RaceLib.Format
             {
                 FileInfo = fileInfo;
                 
-                SheetFormat sheetFormat = new SheetFormat(FileInfo);
+                using SheetFormat sheetFormat = new SheetFormat(FileInfo);
                 Pilots = sheetFormat.GetPilots().Count();
                 Channels = sheetFormat.Channels;
                 Name = sheetFormat.Name;

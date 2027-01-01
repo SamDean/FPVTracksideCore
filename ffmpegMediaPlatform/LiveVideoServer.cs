@@ -93,8 +93,8 @@ namespace FfmpegMediaPlatform
                     File.WriteAllText(config, Config(RtspPort, port, FreePort(ProtocolType.Udp), onNetwork));
 
                     // A package made on Windows doesn't say that it's a program.
-                    if (!OperatingSystem.IsWindows())
-                        File.SetUnixFileMode(ExecutablePath, File.GetUnixFileMode(ExecutablePath) | UnixFileMode.UserExecute);
+                    if (!OperatingSystem.IsWindows() && (File.GetUnixFileMode(ExecutablePath) & UnixFileMode.OtherExecute) == 0)
+                        File.SetUnixFileMode(ExecutablePath, File.GetUnixFileMode(ExecutablePath) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
 
                     process?.Dispose();
                     process = new Process
