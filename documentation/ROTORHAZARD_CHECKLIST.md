@@ -4,7 +4,7 @@ Do this at home before a race day. It takes about 20 minutes. So far FPVTracksid
 
 ## Set up RotorHazard
 
-- [ ] RotorHazard is version 4.3 or newer.
+- [ ] RotorHazard is version 4.5.1 or newer. The current plugin needs it.
 - [ ] The **FPVTrackSide Connector** plugin is installed: in RotorHazard, open the community plugins and install it, then restart RotorHazard. Nothing works without it.
 - [ ] The timer and this PC are on the same network. A cable is better than Wi-Fi.
 - [ ] You can open RotorHazard's own page from this PC. Note its address. The port is usually 5000.
@@ -31,7 +31,7 @@ Do this at home before a race day. It takes about 20 minutes. So far FPVTracksid
 
 ## Training
 
-- [ ] For long sessions, turn on **Lean Mode** in the timer's settings in FPVTrackside. RotorHazard then doesn't save every race, which keeps a small computer quick. It also turns off marshalling and adaptive calibration, so turn it off again for racing if you use those.
+- [ ] For long sessions, turn on **Ask the RotorHazard for less** under Settings > Timing > Timers (it is an advanced option). RotorHazard then doesn't save every race, which keeps a small computer quick. It also turns off marshalling and adaptive calibration, so turn it off again for racing if you use those.
 - [ ] Go to training with one pilot on a channel. Timing starts by itself.
 - [ ] Put a second pilot on another channel while the first flies. Both get laps.
 - [ ] Leave it running for an hour. Laps still appear as quickly as at the start.
