@@ -10,6 +10,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -128,6 +129,16 @@ namespace WindowsPlatform
             });
 
             return output;
+        }
+
+        [DllImport("kernel32.dll")]
+        private static extern uint SetThreadExecutionState(uint state);
+        private const uint Continuous = 0x80000000, SystemRequired = 1, DisplayRequired = 2;
+
+        public override void StayAwake(bool awake)
+        {
+            if (SetThreadExecutionState(awake ? Continuous | SystemRequired | DisplayRequired : Continuous) == 0)
+                Logger.UI.Log(this, "Windows refused to " + (awake ? "stay awake" : "allow sleep"), null, Logger.LogType.Error);
         }
 
         public override void Invoke(Action value)

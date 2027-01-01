@@ -50,6 +50,10 @@ namespace Composition
         public abstract string SaveFileDialog(string title, string fileExtension);
         public abstract void Invoke(Action value);
 
+        // Keeps the computer and its screen from going to sleep when nobody touches it. Needs the UI thread.
+        // shortcut: only on Windows so far, Mac and Linux follow their own power settings.
+        public virtual void StayAwake(bool awake) { }
+
         public abstract void OpenFileManager(string directory);
 
         public PlatformFeature[] Features { get; protected set; }

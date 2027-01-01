@@ -316,6 +316,7 @@ namespace UI
 
             LayerStack.AddAbove<BackgroundLayer>(eventSelector);
             eventSelector.OnOK += EventSelected;
+            PlatformTools.Invoke(() => PlatformTools.StayAwake(false));
 
             if (ApplicationProfileSettings.Instance.NeedsWebServer)
             {
@@ -512,6 +513,14 @@ namespace UI
             }
 
             Logger.UI.LogException(this, arg2);
+
+            // Nobody in the browser can press OK here, and until someone does there is nothing to open another event with.
+            if (ArenaWindow.Wanted)
+            {
+                Restart(null);
+                Popuper.PopupMessage("Error loading event. Please check log files.");
+                return;
+            }
 
             Popuper.PopupMessage("Error loading event. Please check log files.", () =>
             {

@@ -446,6 +446,9 @@ namespace UI
 
             eventManager.RaceManager.OnHitPackLimit += RaceManager_OnHitPackLimit;
 
+            // With phones running the races, nobody may touch this computer for hours.
+            platformTools.Invoke(() => platformTools.StayAwake(true));
+
             if (eventManager.RaceManager.TimingSystemManager.HasDummyTiming)
             {
                 Popuper.PopupMessage("Warning / Reminder: Dummy timer is active");
