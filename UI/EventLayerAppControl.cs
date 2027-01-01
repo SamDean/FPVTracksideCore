@@ -62,7 +62,7 @@ namespace UI
             button.ButtonNode.Click(null);
         }
 
-        public AppLiveVideo WatchVideo()
+        public AppLiveVideo WatchVideo(bool allCameras)
         {
             AppLiveVideo video = new AppLiveVideo { Channels = new List<AppChannelVideo>() };
             ILiveVideo live = VideoFrameWorks.LiveVideo;
@@ -71,8 +71,29 @@ namespace UI
 
             ChannelVideoInfo[] infos = layer.videoManager.CreateChannelVideoInfos()
                 .Where(i => i.VideoBounds.SourceType == SourceTypes.FPVFeed && i.Channel != Channel.None).ToArray();
-            live.Want(infos.Select(i => i.FrameSource).Distinct());
+            FrameSource[] cameras = allCameras ? layer.videoManager.FrameSources.ToArray() : new FrameSource[0];
+            live.Want(infos.Select(i => i.FrameSource).Concat(cameras).Distinct());
             video.Port = live.WebRtcPort;
+            if (allCameras)
+            {
+                List<VideoConfig> configs = layer.videoManager.VideoConfigs;
+                video.Cameras = configs.Select((config, key) =>
+                {
+                    FrameSource source = cameras.FirstOrDefault(c => c.VideoConfig == config);
+                    return new AppCamera
+                    {
+                        Key = key,
+                        Name = config.ToStringUnique(configs),
+                        Path = source == null ? null : live.PathOf(source),
+                        Connected = source?.Connected == true,
+                        Recording = source?.Recording == true,
+                        Width = source?.FrameWidth ?? 0,
+                        Height = source?.FrameHeight ?? 0,
+                        FrameRate = source?.MeasuredFps ?? 0,
+                        Mirrored = source != null && config.Mirrored && !source.AppliesUserFlipMirror,
+                    };
+                }).ToList();
+            }
             foreach (ChannelVideoInfo info in infos)
             {
                 // The browser gets the picture the right way up but not mirrored, so the crop, which
@@ -394,6 +415,11 @@ namespace UI
                         ApplicationProfileSettings.Initialize(profile);
                     },
                     NeedsRestart = NeedsRestart,
+                    Choices = () =>
+                    {
+                        using (ISpeaker speaker = layer.PlatformTools.CreateSpeaker(null))
+                            return new Dictionary<string, object> { { "voice", speaker?.GetVoices().ToArray() ?? new string[0] } };
+                    },
                 };
                 yield return new AppSettingsGroup
                 {
@@ -457,6 +483,51 @@ namespace UI
             layer.SaveEventSettings(changed);
         }
 
+        private List<AppSettingsAvailable> AvailableCameras()
+        {
+            VideoConfig[] used = VideoConfig.Read(layer.Profile);
+            VideoConfig[] found = layer.videoManager.GetAvailableVideoSources().Where(c => !c.Matches(used)).OrderBy(c => c.DeviceName)
+                .CombineVideoSources().Where(layer.videoManager.ValidDevice).ToArray();
+            List<AppSettingsAvailable> available = found.Select(c => new AppSettingsAvailable { Label = c.ToStringUnique(found), Item = c })
+                .Where(a => !string.IsNullOrWhiteSpace(a.Label)).ToList();
+
+            int port = used.Where(c => c.IsRTMP).Select(c => new Uri(c.URL).Port + 1).Append(19301).Max();
+            VideoConfig stream = new VideoConfig { DeviceName = "RTMP Server (" + port + ")", URL = "rtmp://0.0.0.0:" + port, FrameWork = FrameWork.FFmpeg };
+            available.Add(new AppSettingsAvailable { Label = "Network stream sent to this PC (RTMP)", Item = stream });
+            return available;
+        }
+
+        private Mode[] ModesOf(VideoConfig camera)
+        {
+            using (System.Threading.ManualResetEventSlim done = new System.Threading.ManualResetEventSlim())
+            {
+                Mode[] modes = new Mode[0];
+                layer.videoManager.GetModes(camera, false, result =>
+                {
+                    modes = result.Modes;
+                    done.Set();
+                });
+                // Asking a busy device can take a while. An empty list just means "use its default".
+                return done.Wait(TimeSpan.FromSeconds(12)) ? modes : new Mode[0];
+            }
+        }
+
+        private void SaveCameras(List<object> items)
+        {
+            VideoConfig[] cameras = items.Cast<VideoConfig>().ToArray();
+            foreach (VideoConfig camera in cameras)
+            {
+                if (camera.VideoBounds == null || camera.VideoBounds.Length == 0 || camera.VideoBounds.Any(b => b == null))
+                    throw ApiException.BadRequest("'videoBounds' needs at least one part of the picture");
+                if (camera.VideoBounds.Select(b => b.RelativeSourceBounds).Any(r => !(r.X >= 0 && r.Y >= 0 && r.Width > 0 && r.Height > 0 && r.X + r.Width <= 1.001f && r.Y + r.Height <= 1.001f)))
+                    throw ApiException.BadRequest("each part's 'relativeSourceBounds' must be inside the picture, from 0 to 1");
+                if (camera.VideoMode == null)
+                    throw ApiException.BadRequest("'videoMode' is required");
+            }
+            VideoManager.WriteDeviceConfig(layer.Profile, cameras);
+            layer.MenuButton.VideoSettingsSaved();
+        }
+
         private static string TestTimer(object settings)
         {
             if (settings is DummySettings dummy)
@@ -517,7 +588,29 @@ namespace UI
                         layer.TimingSettingsSaved();
                     },
                     Test = TestTimer,
+                    Choices = o => new Dictionary<string, object> { { "comPort", System.IO.Ports.SerialPort.GetPortNames() } },
                 };
+                if (layer.PlatformTools.HasFeature(PlatformFeature.Video))
+                {
+                    yield return new AppSettingsList
+                    {
+                        Name = "cameras",
+                        Summary = "Video inputs, and which part of each picture is which pilot's (menu → Video Input Settings).",
+                        CanAdd = true,
+                        LockedWhileRacing = true,
+                        Types = new List<AppSettingsListType> { new AppSettingsListType { Type = typeof(VideoConfig), Label = "Camera" } },
+                        Title = o => o.ToString(),
+                        Load = () => VideoConfig.Read(profile).ToList<object>(),
+                        Save = SaveCameras,
+                        Available = AvailableCameras,
+                        Choices = o => new Dictionary<string, object>
+                        {
+                            { "videoMode", ModesOf((VideoConfig)o) },
+                            { "audioDevice", new[] { "None" }.Concat(layer.videoManager.GetAvailableAudioSources()).Distinct().ToArray() },
+                            { "channel", eventManager.Channels.Select(c => new { value = c.ToStringShort(), id = c.ID }).ToArray() },
+                        },
+                    };
+                }
                 if (layer.SoundManager != null)
                 {
                     yield return new AppSettingsList

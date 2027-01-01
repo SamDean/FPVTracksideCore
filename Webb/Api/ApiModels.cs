@@ -236,6 +236,7 @@ namespace Webb.Api
     {
         [Doc("Port of the video server on this machine. 0 while it isn't running.")] public int Port { get; set; }
         [Doc("The channels that have a camera.")] public List<ChannelVideoDto> Channels { get; set; }
+        [Doc("Every camera, with `?cameras=all`. Otherwise null. `key` is its key in the `cameras` settings list.")] public List<AppCamera> Cameras { get; set; }
     }
 
     [Doc("One channel's part of a camera picture, in fractions of the picture from its top left.")]

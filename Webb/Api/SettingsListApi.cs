@@ -23,6 +23,21 @@ namespace Webb.Api
             Get("settings-lists/{list}", tag, "Get a settings list", typeof(AppSettingsListItems), r => Items(SettingsList(r.Param("list")))).Role = ApiRole.Admin;
             Write("PUT", "settings-lists/{list}", tag, "Save a settings list", typeof(AppSettingsListItems), typeof(AppSettingsListItems), SaveList,
                 "Send the whole list in order, with the `revision` you were given. `key` says which saved item each one is; leave it out for a new one. An item left out is removed. 409 when someone else saved meanwhile.");
+            Get("settings-lists/{list}/available", tag, "Things on this PC that could be added", typeof(AppSettingsListItem), Available,
+                "Such as cameras that are plugged in. Can take several seconds. Add one by saving the list with a new item whose `from` is the one given here.", array: true).Role = ApiRole.Admin;
+            Write("POST", "settings-lists/{list}/choices", tag, "What an item's fields can be set to", typeof(AppSettingsListItem), typeof(object), r =>
+            {
+                AppSettingsList list = SettingsList(r.Param("list"));
+                if (list.Choices == null)
+                    return new Dictionary<string, object>();
+                object item = Sent(list, list.Load(), r.BodyAs<AppSettingsListItem>());
+                return Task.Run<object>(() => list.Choices(item));
+            }, "By field name, for fields only the PC knows the choices for, such as video modes and serial ports. Can take several seconds.");
+            Get("settings/{group}/choices", tag, "What a group's fields can be set to", typeof(object), r =>
+            {
+                AppSettingsGroup group = SettingsGroup(r.Param("group"));
+                return group.Choices == null ? new Dictionary<string, object>() : (object)Task.Run<object>(() => group.Choices());
+            }, "By field name, such as the voices on this PC.").Role = ApiRole.Admin;
             Write("POST", "settings-lists/{list}/test", tag, "Try an item without saving it", typeof(AppSettingsListItem), typeof(AppSettingsTestResult), TestItem,
                 "For types with `canTest`, such as connecting to a RotorHazard. Takes as long as the connection does, up to 15 seconds.");
         }
@@ -45,6 +60,7 @@ namespace Webb.Api
                 Name = list.Name,
                 Summary = list.Summary,
                 CanAdd = list.CanAdd,
+                AddsFromAvailable = list.Available != null,
                 NeedsRestart = list.NeedsRestart,
                 LockedWhileRacing = list.LockedWhileRacing,
                 Types = list.Types.Select(t =>
@@ -74,6 +90,40 @@ namespace Webb.Api
             return Convert.ToHexString(HMACSHA256.HashData(revisionKey, Encoding.UTF8.GetBytes(all))).Substring(0, 16).ToLowerInvariant();
         }
 
+        // What was last offered, so an item can be added by the name it was given. Changes with each look.
+        private Dictionary<string, object> offered = new Dictionary<string, object>();
+
+        private object Available(ApiRequest r)
+        {
+            AppSettingsList list = SettingsList(r.Param("list"));
+            if (list.Available == null)
+                throw ApiException.BadRequest("new " + list.Name + " start from a type (see GET /settings-lists)");
+            return Task.Run<object>(() =>
+            {
+                Dictionary<string, object> found = new Dictionary<string, object>();
+                List<AppSettingsListItem> items = new List<AppSettingsListItem>();
+                foreach (AppSettingsAvailable available in list.Available())
+                {
+                    string id = Guid.NewGuid().ToString("N");
+                    found.Add(id, available.Item);
+                    items.Add(new AppSettingsListItem { From = id, Type = available.Item.GetType().Name, Title = available.Label, Values = AppSettings.Get(AsGroup(available.Item)) });
+                }
+                offered = found;
+                return items;
+            });
+        }
+
+        // The saved, offered or new item someone means, with their changes. Checks the key.
+        private object Sent(AppSettingsList list, List<object> saved, AppSettingsListItem sent)
+        {
+            if (sent.Key.HasValue && (sent.Key < 0 || sent.Key >= saved.Count))
+                throw ApiException.BadRequest("no item with key " + sent.Key);
+            object item = sent.Key.HasValue ? saved[sent.Key.Value] : null;
+            if (item == null && list.Available != null && (string.IsNullOrEmpty(sent.From) || !offered.TryGetValue(sent.From, out item)))
+                throw ApiException.BadRequest("'from' must be one from GET /settings-lists/" + list.Name + "/available; look again");
+            return Fill(list, sent, item);
+        }
+
         private object SaveList(ApiRequest r)
         {
             AppSettingsList list = SettingsList(r.Param("list"));
@@ -92,7 +142,7 @@ namespace Webb.Api
             if (!list.CanAdd && keys.Length != saved.Count)
                 throw ApiException.BadRequest("items can't be added to or removed from " + list.Name);
 
-            List<object> items = body.Items.Select(i => Fill(list, i, i.Key.HasValue ? saved[i.Key.Value] : null)).ToList();
+            List<object> items = body.Items.Select(i => Sent(list, saved, i)).ToList();
             if (!list.CanAdd && items.Count != saved.Count)
                 throw ApiException.BadRequest("items can't be added to or removed from " + list.Name);
             list.Save(items);
@@ -118,10 +168,7 @@ namespace Webb.Api
             AppSettingsList list = SettingsList(r.Param("list"));
             RefuseWhileRacing(true);
             AppSettingsListItem body = r.BodyAs<AppSettingsListItem>();
-            List<object> saved = list.Load();
-            if (body.Key.HasValue && (body.Key < 0 || body.Key >= saved.Count))
-                throw ApiException.BadRequest("no item with key " + body.Key);
-            object item = Fill(list, body, body.Key.HasValue ? saved[body.Key.Value] : null);
+            object item = Sent(list, list.Load(), body);
             if (list.Test == null || !list.Types.Any(t => t.Type == item.GetType() && t.CanTest))
                 throw ApiException.BadRequest("a " + item.GetType().Name + " can't be tested");
             return Task.Run<object>(() =>

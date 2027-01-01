@@ -300,7 +300,7 @@ Everything on the FPVTrackside screen. These need the FPVTrackside window (the s
 | `PATCH /app/view` | W | Pilot list, worm, laps, subtitles, TTS/WAV mute, auto-runner pause / add seconds, channel tiles (`channelVisibility` ±n), re-order tiles |
 | `POST /app/replay` | W | Open a race on the Replay tab |
 | `POST /app/channel-groups/{n}/crashed-out` | W | Toggle a channel group's tile |
-| `GET /video` | | Where each channel's live video is, for browsers (WebRTC). Ask every few seconds to keep it running |
+| `GET /video` | | Where each channel's live video is, for browsers (WebRTC). Ask every few seconds to keep it running. `?cameras=all` adds every camera and its state |
 | `GET /app/commands` | | Every command by name: race buttons, tabs, scenes, view switches, sounds, OBS, settings dialogs, new windows, web pages, data actions |
 | `POST /app/commands/{name}` | W | Run one (e.g. `tab-lapcount`, `scene-raceresults`, `announce-race`, `open-timing-settings`, `window-replay`). Handy for a Stream Deck: one URL, no body |
 | `GET /app/events` | | The events FPVTrackside has |
@@ -346,12 +346,15 @@ FPVTrackside's OBS remote control (obs-websocket), set up in *OBS Remote Control
 | `GET /settings/{group}` | | Current values. Secrets come back as `********` |
 | `PATCH /settings/{group}` | W | Change just the fields sent; saved as the dialog's OK does. `needsRestart` says whether `POST /app/restart` is needed |
 
-| `GET /settings-lists` | | Settings that are lists: `timing`, `sounds`, `game-types`, `export-columns`, with the types an item can have and each type's fields |
+| `GET /settings-lists` | | Settings that are lists: `cameras`, `timing`, `sounds`, `game-types`, `export-columns`, with the types an item can have and each type's fields |
 | `GET /settings-lists/{list}` | | The items, and a `revision` |
 | `PUT /settings-lists/{list}` | W | Save the whole list in order: `{"revision": "…", "items": [{"key": 0, "type": "RotorHazardSettings", "values": {…}}]}`. `key` says which saved item it is; leave it out for a new one. 409 when someone else saved meanwhile |
+| `GET /settings-lists/{list}/available` | | Things on this PC that could be added, such as cameras that are plugged in. Add one by saving the list with a new item whose `from` is the one given here |
+| `POST /settings-lists/{list}/choices` | W | What an item's fields can be set to, by field name, such as a camera's `videoMode`s or a timer's serial ports |
+| `GET /settings/{group}/choices` | | The same for a group, such as the voices on this PC |
 | `POST /settings-lists/{list}/test` | W | Try an item without saving it, such as connecting to a timer |
 
-Theme and video settings have their own editors: open them on screen with the `open-…` commands.
+Theme settings have their own editor: open it on screen with the `open-theme-settings` command.
 
 ### Export
 | | | |

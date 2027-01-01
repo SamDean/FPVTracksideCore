@@ -62,7 +62,8 @@ namespace Webb
         DateTime? NextRaceStartTime { get; }
 
         // Starts or keeps sending the event's cameras to browsers, and says where each channel's picture is.
-        AppLiveVideo WatchVideo();
+        // allCameras includes those no channel uses, for setting them up.
+        AppLiveVideo WatchVideo(bool allCameras);
 
         // OBS remote control. ObsAvailable is false when it's switched off.
         bool ObsEnabled { get; }
@@ -99,6 +100,21 @@ namespace Webb
     {
         public int Port { get; set; }
         public List<AppChannelVideo> Channels { get; set; }
+        public List<AppCamera> Cameras { get; set; }
+    }
+
+    public class AppCamera
+    {
+        // The camera's key in the cameras settings list.
+        public int Key { get; set; }
+        public string Name { get; set; }
+        public string Path { get; set; }
+        public bool Connected { get; set; }
+        public bool Recording { get; set; }
+        public int Width { get; set; }
+        public int Height { get; set; }
+        public float FrameRate { get; set; }
+        public bool Mirrored { get; set; }
     }
 
     public class AppChannelVideo
@@ -132,6 +148,9 @@ namespace Webb
         public Action<object> Save { get; set; }
         public Func<PropertyInfo, bool> NeedsRestart { get; set; }
         public bool LockedWhileRacing { get; set; }
+
+        // As AppSettingsList.Choices.
+        public Func<Dictionary<string, object>> Choices { get; set; }
     }
 
     public class AppSettingsList
@@ -153,6 +172,20 @@ namespace Webb
         // Tries an item out without saving it, such as connecting to a timer. Null when there's nothing to try.
         // Runs off the UI thread. Returns null when it worked, otherwise what went wrong.
         public Func<object, string> Test { get; set; }
+
+        // Things on this PC that could be added, such as cameras plugged in. Null when new items start
+        // from a type. Can take seconds, so runs off the UI thread.
+        public Func<List<AppSettingsAvailable>> Available { get; set; }
+
+        // What an item's fields can be set to, by field name, where only the PC knows: video modes,
+        // serial ports. Can take seconds, so runs off the UI thread.
+        public Func<object, Dictionary<string, object>> Choices { get; set; }
+    }
+
+    public class AppSettingsAvailable
+    {
+        public string Label { get; set; }
+        public object Item { get; set; }
     }
 
     public class AppSettingsListType
@@ -281,6 +314,9 @@ namespace Webb
         public string Name { get; set; }
         public string Summary { get; set; }
         public bool CanAdd { get; set; }
+
+        // New items come from GET /settings-lists/{list}/available.
+        public bool AddsFromAvailable { get; set; }
         public bool NeedsRestart { get; set; }
         public bool LockedWhileRacing { get; set; }
         public List<AppSettingsListTypeInfo> Types { get; set; }
@@ -306,6 +342,9 @@ namespace Webb
     public class AppSettingsListItem
     {
         public int? Key { get; set; }
+
+        // For a new item: which available thing it is.
+        public string From { get; set; }
         public string Type { get; set; }
         public string Title { get; set; }
         public Newtonsoft.Json.Linq.JObject Values { get; set; }

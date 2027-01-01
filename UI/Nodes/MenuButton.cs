@@ -439,6 +439,12 @@ namespace UI.Nodes
             };
         }
 
+        // For settings saved without the dialog.
+        public void VideoSettingsSaved()
+        {
+            VideoSettingsExited?.Invoke(true);
+        }
+
         public void ShowVideoSettings()
         {
             LoadingLayer ll = GetLayer<LoadingLayer>();

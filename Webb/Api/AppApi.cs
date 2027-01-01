@@ -86,9 +86,9 @@ namespace Webb.Api
                 // Anyone at the venue may watch, but not a website open in their browser.
                 if (!ApiAuth.IsFromOwnPage(r.Context.Request))
                     throw new ApiException(403, "forbidden", "live video is only for FPVTrackside's own pages");
-                return LiveVideo();
+                return LiveVideo(string.Equals(r.Query["cameras"], "all", StringComparison.OrdinalIgnoreCase));
             },
-                "Starts the cameras streaming to browsers and keeps them going for 15 seconds, so ask again every few seconds while showing video. Connect to `http://<this machine>:<port>/<path>/whep` (WHEP, WebRTC). `port` is 0 while the video server starts. Several channels can share one path: each is the part of the picture given by `x`, `y`, `width` and `height`.");
+                "Starts the cameras streaming to browsers and keeps them going for 15 seconds, so ask again every few seconds while showing video. Connect to `http://<this machine>:<port>/<path>/whep` (WHEP, WebRTC). `port` is 0 while the video server starts. Several channels can share one path: each is the part of the picture given by `x`, `y`, `width` and `height`. `?cameras=all` adds every camera, used or not, for setting them up.", query: new[] { "cameras" });
 
             Get("app/commands", ui, "Every command the window can run", typeof(AppCommandInfo), r => Commands().Select(c => new AppCommandInfo { Name = c.Name, Group = c.Group, Summary = c.Summary, RaceControl = c.RaceControl }).ToList(), array: true,
                 description: "Menu items, keyboard-shortcut actions, settings dialogs and new windows, by name. Run one with POST /app/commands/{name}.");
@@ -380,13 +380,14 @@ namespace Webb.Api
             App.ShowReplay(race);
         }
 
-        private LiveVideoDto LiveVideo()
+        private LiveVideoDto LiveVideo(bool allCameras)
         {
-            AppLiveVideo video = App.WatchVideo();
+            AppLiveVideo video = App.WatchVideo(allCameras);
             return new LiveVideoDto
             {
                 Port = video.Port,
                 Channels = video.Channels.Select(c => new ChannelVideoDto { ChannelId = c.ChannelId, Path = c.Path, X = c.X, Y = c.Y, Width = c.Width, Height = c.Height, Mirrored = c.Mirrored }).ToList(),
+                Cameras = video.Cameras,
             };
         }
 
