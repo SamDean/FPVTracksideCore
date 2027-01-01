@@ -82,7 +82,7 @@ namespace Webb.Api
                 throw ApiException.BadRequest("'packTimeSeconds' must be from " + MinPackTime + " to " + MaxPackTime);
 
             TrainingPilotSettings settings = TrainingSettings.Change(pilot.ID, body.Scale, body.PackTimeSeconds);
-            Log("training settings for " + pilot.Name + ": scale " + settings.Scale.ToString(CultureInfo.InvariantCulture) + ", pack time " + settings.PackTimeSeconds + "s");
+            Log("training settings for " + pilot.Name + ": scale " + settings.Scale.ToString(CultureInfo.InvariantCulture) + ", pack time " + settings.PackTimeSeconds + "s, from " + ApiAuth.RemoteAddress(r.Context));
             return new TrainingPilotDto { PilotId = pilot.ID, Scale = settings.Scale, PackTimeSeconds = settings.PackTimeSeconds };
         }
     }

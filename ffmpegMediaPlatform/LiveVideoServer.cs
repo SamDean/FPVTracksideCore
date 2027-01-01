@@ -75,7 +75,7 @@ namespace FfmpegMediaPlatform
                     int port = FreePort(ProtocolType.Tcp);
                     Directory.CreateDirectory(directory);
                     string config = Path.Combine(directory, "mediamtx.yml");
-                    File.WriteAllText(config, Config(RtspPort, port, FreePort(ProtocolType.Udp), password));
+                    File.WriteAllText(config, Config(RtspPort, port, FreePort(ProtocolType.Udp)));
 
                     process?.Dispose();
                     process = new Process
@@ -90,6 +90,8 @@ namespace FfmpegMediaPlatform
                         },
                     };
                     process.StartInfo.ArgumentList.Add(config);
+                    // Not in the file, which other accounts on this PC may be able to read.
+                    process.StartInfo.Environment["MTX_AUTHINTERNALUSERS_0_PASS"] = password;
                     process.OutputDataReceived += (s, e) => LogLine(e.Data);
                     process.ErrorDataReceived += (s, e) => LogLine(e.Data);
                     process.Start();
@@ -108,7 +110,7 @@ namespace FfmpegMediaPlatform
             }
         }
 
-        public static string Config(int rtspPort, int webRtcPort, int udpPort, string password)
+        public static string Config(int rtspPort, int webRtcPort, int udpPort)
         {
             return string.Join("\n", new[]
             {
@@ -116,7 +118,6 @@ namespace FfmpegMediaPlatform
                 "authMethod: internal",
                 "authInternalUsers:",
                 "- user: " + PublisherName,
-                "  pass: " + password,
                 "  ips: ['127.0.0.1', '::1']",
                 "  permissions:",
                 "  - action: publish",
