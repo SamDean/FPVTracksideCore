@@ -84,14 +84,7 @@ namespace DB.JSON
 
         public bool Upsert(T obj)
         {
-            if (GetObject(obj.ID) != default(T))
-            {
-                return Update(obj);
-            }
-            else
-            {
-                return Insert(obj);
-            }
+            return Insert(obj);
         }
 
         public bool Upsert(IEnumerable<T> objs)
@@ -147,7 +140,7 @@ namespace DB.JSON
 
                 allWritten += jsonIO.Write(filename, except);
             }
-            return allWritten - exceptCount == objs.Count();
+            return allWritten == exceptCount;
         }
 
         public IEnumerable<T> All()

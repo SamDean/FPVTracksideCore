@@ -2,6 +2,7 @@ using DB;
 using DB.JSON;
 using System;
 using System.IO;
+using System.Linq;
 using Tools;
 using Xunit;
 
@@ -31,6 +32,23 @@ namespace UI.Tests
             File.WriteAllText(file, "[ { \"ID\": \"cut sh");
             Assert.Empty(new JsonIO<Pilot>().Read(file));
             Assert.Equal("[ { \"ID\": \"cut sh", File.ReadAllText(file + ".unreadable"));
+        }
+
+        [Fact]
+        public void ResultsAreReplacedInTheirRacesFolder()
+        {
+            ResultCollection results = new ResultCollection(data.CreateSubdirectory("event"));
+            Guid race = Guid.NewGuid();
+            Result[] two = { new Result { ID = Guid.NewGuid(), Race = race, Points = 10 }, new Result { ID = Guid.NewGuid(), Race = race, Points = 7 } };
+            Assert.True(results.Insert(two));
+            Assert.True(results.Upsert(new Result { ID = two[0].ID, Race = race, Points = 3 }));
+            Assert.Equal(new[] { 3, 7 }, results.All().Select(r => r.Points).Order());
+            Assert.Equal(race.ToString(), Assert.Single(results.Directory.GetDirectories()).Name);
+
+            Assert.True(results.Delete(two.Take(1)));
+            Assert.Equal(7, Assert.Single(results.All()).Points);
+            Assert.True(results.Delete(two.Skip(1)));
+            Assert.Empty(results.All());
         }
     }
 }

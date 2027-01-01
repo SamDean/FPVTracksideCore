@@ -136,7 +136,7 @@ namespace Sound
 
         public void LoadSounds(IEnumerable<string> filenames)
         {
-            foreach (string filename in filenames)
+            foreach (string filename in filenames.Distinct())
             {
                 LoadSound(filename);
             }
