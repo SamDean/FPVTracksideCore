@@ -247,7 +247,7 @@ For a system that owns the meeting — the AUFPV platform through its dd-pits ve
 | `GET /meeting` | | Everything in one read: event, channels, pilots, rounds, every race with line-up, laps and results, the selected race and race-control state. `?laps=false` for just the schedule |
 | `POST /meeting/sync` | W | Make FPVTrackside match a plan (below). Idempotent |
 | `PATCH /races/{id}` | W | Set a race's `externalId` or `targetLaps` |
-| `PUT /event/channels` | W | Set the event's channels in order (`["R1","R3","R6","R8"]`). FPVTrackside reloads the event to apply them, so the API is away for a few seconds |
+| `PUT /event/channels` | W | Set the event's channels in order (`{"channels": ["R1","R3","R6","R8"]}`). FPVTrackside reloads the event to apply them, so the API is away for a few seconds |
 | `PATCH /event` | W | Also takes `eventType`, `minLapTimeSeconds`, `packLimit`, `start` |
 
 A **meeting plan** lists pilots, then rounds each with their races in running order, all keyed by externalId:
