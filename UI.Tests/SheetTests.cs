@@ -1,4 +1,6 @@
+using Composition;
 using Spreadsheets;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -8,8 +10,18 @@ using Xunit;
 namespace UI.Tests
 {
     [Collection("Event selector server")]
-    public class SheetTests
+    public class SheetTests : IDisposable
     {
+        private readonly DirectoryInfo data = Directory.CreateTempSubdirectory("ft-test-");
+
+        public SheetTests() { Logger.Init(data.CreateSubdirectory("log")); }
+
+        public void Dispose()
+        {
+            Logger.CleanUp();
+            data.Delete(true);
+        }
+
         public static IEnumerable<object[]> Brackets()
         {
             return new DirectoryInfo(Path.Combine(System.AppContext.BaseDirectory, "formats")).GetFiles("*.xlsx").Select(f => new object[] { f.Name });
@@ -29,6 +41,18 @@ namespace UI.Tests
             string[] excel = Read();
             Assert.True(sheet.Calculate());
             Assert.Equal(excel, Read());
+        }
+
+        // Its saved date is written in a way the spreadsheet library refuses.
+        [Fact]
+        public void TranslationsOpenAndSave()
+        {
+            FileInfo file = new FileInfo(Path.Combine(AppContext.BaseDirectory, "Translations.xlsx")).CopyTo(Path.Combine(data.FullName, "Translations.xlsx"));
+            Translator[] translators = TranslatorFactory.Load(file).ToArray();
+            Assert.True(translators.Length > 1);
+            Assert.All(translators, t => Assert.NotEmpty(t.ItemNames));
+            Assert.True(TranslatorFactory.Write(translators, file));
+            Assert.Equal(translators.Select(t => t.Language), TranslatorFactory.Load(file).Select(t => t.Language));
         }
 
         [Fact]

@@ -2,7 +2,10 @@ using ClosedXML.Excel;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Xml;
+using System.Xml.Linq;
 using Tools;
 
 namespace Spreadsheets
@@ -23,13 +26,48 @@ namespace Spreadsheets
             sheet = null;
         }
 
+        private static XLWorkbook Load(FileInfo excelFile)
+        {
+            try
+            {
+                return new XLWorkbook(excelFile.FullName);
+            }
+            catch (XmlException)
+            {
+                // Some programs write the saved date in a way that stops the whole file being read.
+                MemoryStream repaired = new MemoryStream();
+                using (FileStream original = excelFile.OpenRead())
+                {
+                    original.CopyTo(repaired);
+                }
+                using (ZipArchive zip = new ZipArchive(repaired, ZipArchiveMode.Update, true))
+                {
+                    ZipArchiveEntry properties = zip.GetEntry("docProps/core.xml");
+                    if (properties == null)
+                    {
+                        throw;
+                    }
+
+                    using (Stream stream = properties.Open())
+                    {
+                        XDocument document = XDocument.Load(stream);
+                        document.Descendants().Where(e => e.Name.NamespaceName == "http://purl.org/dc/terms/").Remove();
+                        stream.SetLength(0);
+                        document.Save(stream);
+                    }
+                }
+                repaired.Position = 0;
+                return new XLWorkbook(repaired);
+            }
+        }
+
         public bool Open(FileInfo excelFile, string sheetname, bool createIfMissing = true)
         {
             try
             {
                 file = excelFile;
                 file.Refresh();
-                workbook = excelFile.Exists ? new XLWorkbook(excelFile.FullName) : new XLWorkbook();
+                workbook = excelFile.Exists ? Load(excelFile) : new XLWorkbook();
                 sheet = workbook.Worksheets.FirstOrDefault(s => s.Name.ToLower() == sheetname.ToLower());
 
                 if (sheet == null && createIfMissing)
