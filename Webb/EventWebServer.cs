@@ -44,6 +44,9 @@ namespace Webb
 
         public FileInfo CSSStyleSheet { get; private set; }
 
+        // The only working directory folders served; the rest holds logins and settings.
+        private static readonly string[] publicFolders = { "httpfiles", "img" };
+
         private bool localOnly;
 
         private string eventStorageLocation;
@@ -318,7 +321,15 @@ namespace Webb
                     case "events":
                         // Build the full path: replace "events" prefix with the actual event storage location
                         string[] pathWithoutEvents = requestPath.Skip(1).ToArray(); // Remove "events" from the path
-                        string target = Path.Combine(eventsPath, Path.Combine(pathWithoutEvents));
+                        string target = eventsPath;
+                        if (pathWithoutEvents.Length > 0)
+                        {
+                            target = Guid.TryParse(pathWithoutEvents[0], out _)
+                                ? ResolveInside(Path.Combine(eventsPath, pathWithoutEvents[0]), pathWithoutEvents.Skip(1))
+                                : null;
+                            if (target == null)
+                                return new byte[0];
+                        }
 
 #if DEBUG
                         Logger.HTTP.Log(this, "Request: " + path + " -> Target: " + target + " (EventsPath: " + eventsPath + ")");
@@ -363,7 +374,12 @@ namespace Webb
             }
 
 
-            FileInfo file = new FileInfo(IOTools.ResolveFromWorkingDirectory(requestPath));
+            string indexPath = IOTools.ResolveFromWorkingDirectory("httpfiles", "index.html");
+            // Anything else is a page name (/Lap Records), which index.html handles.
+            if (!publicFolders.Contains(requestPath[0], StringComparer.OrdinalIgnoreCase))
+                requestPath = new string[] { "httpfiles", "index.html" };
+
+            FileInfo file = new FileInfo(ResolveInside(IOTools.ResolveFromWorkingDirectory(requestPath[0]), requestPath.Skip(1)) ?? indexPath);
 
 #if DEBUG
             // Deliberately left relative to the current directory: this walks up out of the
@@ -371,12 +387,10 @@ namespace Webb
             // WorkingDirectory.
             string[] basehttpFilesDir = new string[] { "..", "..", "..", "..", "..", "..", "..","FPVTracksideCore","Webb" };
 
-            string combined = Path.Combine(Path.Combine(basehttpFilesDir), Path.Combine(requestPath));
-
-            FileInfo debugAdjustedFile = new FileInfo(combined);
-            if (debugAdjustedFile.Exists)
+            string combined = ResolveInside(Path.Combine(Path.Combine(basehttpFilesDir), requestPath[0]), requestPath.Skip(1));
+            if (combined != null && File.Exists(combined))
             {
-                file = debugAdjustedFile;
+                file = new FileInfo(combined);
             }
 #endif
 
@@ -389,8 +403,7 @@ namespace Webb
 
             if (!file.Exists)
             {
-                requestPath = new string[] { "httpfiles", "index.html" };
-                file = new FileInfo(IOTools.ResolveFromWorkingDirectory(requestPath));
+                file = new FileInfo(indexPath);
                 if (!file.Exists)
                 {
                     return new byte[0];
@@ -419,6 +432,21 @@ namespace Webb
             }
 
             return File.ReadAllBytes(file.FullName);
+        }
+
+        // Null if the path leaves root: request segments can hold "..", "\\" or a drive.
+        private static string ResolveInside(string root, IEnumerable<string> segments)
+        {
+            try
+            {
+                root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+                string target = Path.GetFullPath(Path.Combine(segments.Prepend(root).ToArray()));
+                return target == root || target.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal) ? target : null;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
         }
 
         private byte[] SerializeASCII<T>(IEnumerable<T> ts)

@@ -140,6 +140,74 @@ namespace UI.Tests
         }
 
         [Fact]
+        public async Task OnlyServesWebFilesAndEventFiles()
+        {
+            const string secret = "not for the web";
+            string Write(string contents, params string[] path)
+            {
+                string file = Path.Combine(path.Prepend(data.FullName).ToArray());
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                File.WriteAllText(file, contents);
+                return file;
+            }
+
+            string ev = Guid.NewGuid().ToString();
+            string users = Write(secret, "WebUsers.json");
+            Write(secret, "data", "settings.json");
+            Write(secret, "httpfiles-private", "a.json");
+            Write(secret, "events-private", "a.json");
+            Write(secret, "events", ev + "-private", "a.json");
+            Write(secret, "events", "loose.json");
+            Write("css", "httpfiles", "custom.css");
+            Write("channels", "httpfiles", "Channels.json");
+            Write("logo", "img", "custom.txt");
+            Write("event", "events", ev, "Event.json");
+            Write("race", "events", ev, "race 1", "Race.json");
+
+            using var server = new EventWebServer(Path.Combine(data.FullName, "events"), null, new Opener());
+            server.Url = "http://localhost:" + FreePort() + "/";
+            Assert.True(server.Start());
+            using var http = new HttpClient { BaseAddress = new Uri(server.Url), Timeout = TimeSpan.FromSeconds(10) };
+            for (int i = 0; !server.Listening && i < 50; i++)
+                await Task.Delay(100);
+
+            Assert.Equal("css", await http.GetStringAsync("httpfiles/custom.css"));
+            Assert.Equal("channels", await http.GetStringAsync("httpfiles/Channels.json"));
+            Assert.Equal("logo", await http.GetStringAsync("img/custom.txt"));
+            Assert.Equal("event", await http.GetStringAsync("events/" + ev + "/Event.json"));
+            Assert.Equal("race", await http.GetStringAsync("events/" + ev + "/race%201/Race.json"));
+            Assert.Contains("No event is open", await http.GetStringAsync("Lap%20Records"));
+
+            string rooted = Uri.EscapeDataString(users);
+            var leaked = new List<string>();
+            foreach (string path in new[]
+            {
+                "WebUsers.json",
+                "data/settings.json",
+                rooted,
+                "httpfiles/" + rooted,
+                "httpfiles/..%5CWebUsers.json",
+                "httpfiles/..%2FWebUsers.json",
+                "httpfiles/..%5Chttpfiles-private%5Ca.json",
+                "httpfiles%5C..%5CWebUsers.json",
+                "img/..%5CWebUsers.json",
+                "events/loose.json",
+                "events/" + rooted,
+                "events/..%5CWebUsers.json",
+                "events/..%2FWebUsers.json",
+                "events/..%5Cevents-private%5Ca.json",
+                "events/" + ev + "/" + rooted,
+                "events/" + ev + "/..%5C..%5CWebUsers.json",
+                "events/" + ev + "/..%5C" + ev + "-private%5Ca.json",
+            })
+            {
+                if ((await http.GetStringAsync(path)).Contains(secret))
+                    leaked.Add(path);
+            }
+            Assert.True(leaked.Count == 0, "Served: " + string.Join("\n", leaked));
+        }
+
+        [Fact]
         public async Task StoppingNeverWaitsForTheUIThread()
         {
             // A UI thread that never gets round to the call, because it's the one stopping the server.
