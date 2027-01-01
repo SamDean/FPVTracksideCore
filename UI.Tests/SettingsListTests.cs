@@ -31,12 +31,14 @@ namespace UI.Tests
             public string Filename { get; set; } = "";
         }
 
-        // Only the settings lists of the window are asked for.
+        // Only the settings lists and the video of the window are asked for.
         public class Window : DispatchProxy
         {
             public AppSettingsList[] Lists;
             protected override object Invoke(MethodInfo method, object[] args)
             {
+                if (method.Name == nameof(IAppControl.WatchVideo))
+                    return new AppLiveVideo { Channels = new List<AppChannelVideo>(), Cameras = new List<AppCamera>() };
                 return method.Name == "get_" + nameof(IAppControl.SettingsLists) ? Lists : throw new NotSupportedException(method.Name);
             }
         }
@@ -51,6 +53,7 @@ namespace UI.Tests
 
         public void Dispose()
         {
+            Webb.Api.ApiUsers.Reload();
             Logger.CleanUp();
             IOTools.WorkingDirectory = previous;
             data.Delete(true);
@@ -66,7 +69,9 @@ namespace UI.Tests
                 Name = name, CanAdd = canAdd, Types = new List<AppSettingsListType> { new AppSettingsListType { Type = typeof(Gate), Label = "A gate" } },
                 Load = () => saved.Cast<Gate>().Select(g => (object)new Gate { Name = g.Name, Number = g.Number, Password = g.Password, HostName = g.HostName }).ToList(), Save = items => saved = items,
             };
-            ((Window)(object)window).Lists = new[] { List("gates", true), List("fixed", false) };
+            ((Window)(object)window).Lists = new[] { List("gates", true), List("fixed", false), List("found", true) };
+            ((Window)(object)window).Lists[2].Available = () => new List<AppSettingsAvailable> { new AppSettingsAvailable { Label = "Found", Item = new Gate { Name = "Found", Number = 5 } } };
+            ((Window)(object)window).Lists[2].Save = items => saved = items.Cast<Gate>().All(g => g.Number > 0) ? items : throw Webb.Api.ApiException.BadRequest("number");
 
             using var events = new EventManager(new Profile(data, "Test"));
             using var server = new EventWebServer(events, null, null, new ToolColor[0], Path.Combine(data.FullName, "events"), null, window);
@@ -114,6 +119,22 @@ namespace UI.Tests
             foreach (string file in new[] { @"\\\\elsewhere\\share\\a.wav", "//elsewhere/share/a.wav", "/\\\\elsewhere/share", @"\\??\\UNC\\elsewhere\\a.wav", " //elsewhere/a", @"\\\\?\\C:\\a.wav" })
                 foreach (string field in new[] { "filename", "name" })
                     Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"key\":0,\"values\":{\"" + field + "\":\"" + file + "\"}}]")).Item1);
+
+            // A refused save leaves what was offered as it was.
+            string from = (string)JArray.Parse(await http.GetStringAsync("found/available"))[0]["from"];
+            revision = (string)JObject.Parse(await http.GetStringAsync("found"))["revision"];
+            Assert.Equal(HttpStatusCode.BadRequest, (await Put("found", revision, "[{\"from\":\"" + from + "\",\"values\":{\"number\":-1}}]")).Item1);
+            Assert.Equal(HttpStatusCode.OK, (await Put("found", revision, "[{\"from\":\"" + from + "\",\"values\":{}}]")).Item1);
+            Assert.Equal(5, ((Gate)saved.Single()).Number);
+
+            // Anyone may watch the pilots, but only an admin sees cameras no pilot is on.
+            Webb.Api.ApiUsers.Reload();
+            async Task<HttpStatusCode> Status(string path) { using var response = await http.GetAsync("../" + path); return response.StatusCode; }
+            Assert.Equal(HttpStatusCode.OK, await Status("video?cameras=all"));
+            Webb.Api.ApiUsers.Create("Boss", Webb.Api.ApiRole.Admin, "long enough");
+            Webb.Api.ApiUsers.SetTrustThisMachine(false);
+            Assert.Equal(HttpStatusCode.Unauthorized, await Status("video?cameras=all"));
+            Assert.Equal(HttpStatusCode.OK, await Status("video"));
         }
     }
 }

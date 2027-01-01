@@ -121,6 +121,9 @@ namespace Webb.Api
             object item = sent.Key.HasValue ? saved[sent.Key.Value] : null;
             if (item == null && list.Available != null && (string.IsNullOrEmpty(sent.From) || !offered.TryGetValue(sent.From, out item)))
                 throw ApiException.BadRequest("'from' must be one from GET /settings-lists/" + list.Name + "/available; look again");
+            // A copy, so a refused save doesn't change what's offered.
+            if (!sent.Key.HasValue && item != null)
+                item = JsonConvert.DeserializeObject(JsonConvert.SerializeObject(item), item.GetType());
             return Fill(list, sent, item);
         }
 

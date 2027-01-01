@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Timing;
 using Timing.Chorus;
@@ -515,6 +516,7 @@ namespace UI
         private void SaveCameras(List<object> items)
         {
             VideoConfig[] cameras = items.Cast<VideoConfig>().ToArray();
+            VideoConfig[] saved = VideoConfig.Read(layer.Profile);
             foreach (VideoConfig camera in cameras)
             {
                 if (camera.VideoBounds == null || camera.VideoBounds.Length == 0 || camera.VideoBounds.Any(b => b == null))
@@ -523,9 +525,26 @@ namespace UI
                     throw ApiException.BadRequest("each part's 'relativeSourceBounds' must be inside the picture, from 0 to 1");
                 if (camera.VideoMode == null)
                     throw ApiException.BadRequest("'videoMode' is required");
+                CheckCommandText(camera, saved);
             }
             VideoManager.WriteDeviceConfig(layer.Profile, cameras);
             layer.MenuButton.VideoSettingsSaved();
+        }
+
+        // These end up on ffmpeg's command line, where a quote or space could add options that write files.
+        // Anything already saved stays allowed.
+        public static void CheckCommandText(VideoConfig camera, VideoConfig[] saved)
+        {
+            if (!string.IsNullOrEmpty(camera.URL) && saved.All(s => s.URL != camera.URL))
+            {
+                if (!Uri.TryCreate(camera.URL, UriKind.Absolute, out Uri address) || address.Scheme != "rtmp" || address.AbsoluteUri.Any(c => c == '"' || c == '\\' || char.IsWhiteSpace(c) || char.IsControl(c)))
+                    throw ApiException.BadRequest("the camera's address must be a stream address starting with rtmp://");
+                camera.URL = address.AbsoluteUri;
+            }
+            // Windows capture devices can report "Unknown subtype - <id>".
+            string format = camera.VideoMode.Format ?? "";
+            if (!Regex.IsMatch(format, @"^(Unknown subtype - )?[A-Za-z0-9_-]*\z") && saved.All(s => s.VideoMode?.Format != format))
+                throw ApiException.BadRequest("'videoMode' must be one from the camera's choices");
         }
 
         private static string TestTimer(object settings)

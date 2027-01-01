@@ -300,7 +300,7 @@ Everything on the FPVTrackside screen. These need the FPVTrackside window (the s
 | `PATCH /app/view` | W | Pilot list, worm, laps, subtitles, TTS/WAV mute, auto-runner pause / add seconds, channel tiles (`channelVisibility` ±n), re-order tiles |
 | `POST /app/replay` | W | Open a race on the Replay tab |
 | `POST /app/channel-groups/{n}/crashed-out` | W | Toggle a channel group's tile |
-| `GET /video` | | Where each channel's live video is, for browsers (WebRTC). Ask every few seconds to keep it running. `?cameras=all` adds every camera and its state |
+| `GET /video` | | Where each channel's live video is, for browsers (WebRTC). Ask every few seconds to keep it running. `?cameras=all` adds every camera and its state, for an Admin |
 | `GET /app/commands` | | Every command by name: race buttons, tabs, scenes, view switches, sounds, OBS, settings dialogs, new windows, web pages, data actions |
 | `POST /app/commands/{name}` | W | Run one (e.g. `tab-lapcount`, `scene-raceresults`, `announce-race`, `open-timing-settings`, `window-replay`). Handy for a Stream Deck: one URL, no body |
 | `GET /app/events` | | The events FPVTrackside has |
