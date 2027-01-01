@@ -139,6 +139,47 @@ namespace UI.Tests
             Assert.Equal(ev.ID, await opener.Opened.Task.WaitAsync(TimeSpan.FromSeconds(10)));
         }
 
+        // What another device gets when it says it asked for localhost. 127.0.0.2 stands in for it:
+        // like any other device, its address isn't the one it connects to.
+        private static async Task<string> AskFromElsewhere(string url)
+        {
+            var uri = new Uri(url);
+            using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            socket.Bind(new IPEndPoint(IPAddress.Parse("127.0.0.2"), 0));
+            await socket.ConnectAsync(IPAddress.Loopback, uri.Port);
+            using var stream = new NetworkStream(socket);
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes("GET /api/v1 HTTP/1.1\r\nHost: localhost:" + uri.Port + "\r\nConnection: close\r\n\r\n"));
+            using var reader = new StreamReader(stream);
+            try
+            {
+                return await reader.ReadToEndAsync();
+            }
+            catch (IOException)
+            {
+                return "";
+            }
+        }
+
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ClaimingToBeLocalhostDoesNotGetAnotherDeviceIn(bool thisMachineOnly)
+        {
+            if (OperatingSystem.IsMacOS())
+                return; // It has no 127.0.0.2.
+            using var server = new EventWebServer(Path.Combine(data.FullName, "events"), null, new Opener()) { ThisMachineOnly = thisMachineOnly };
+            server.Url = "http://localhost:" + FreePort() + "/";
+            Assert.True(server.Start());
+            for (int i = 0; !server.Listening && i < 50; i++)
+                await Task.Delay(100);
+
+            string answer = await AskFromElsewhere(server.Url);
+            if (thisMachineOnly)
+                Assert.Empty(answer);
+            else
+                Assert.Contains("FPVTrackside", answer);
+        }
+
         private sealed class FakeSharing : Webb.Api.INetworkSharing
         {
             public bool? Asked;
@@ -189,8 +230,9 @@ namespace UI.Tests
         [Fact]
         public void WindowsIsAskedOnlyForThisPortAndTheVideoServer()
         {
-            string commands = NetworkSharing.WindowsCommands(8080, @"C:\Race Night\mediamtx.exe");
-            Assert.Contains("url=http://+:8080/ sddl=", commands);
+            string commands = NetworkSharing.WindowsCommands(@"C:\Windows\System32\netsh.exe", 8080, "S-1-5-21-1", @"C:\Race Night\mediamtx.exe");
+            Assert.Contains("url=http://+:8080/ sddl=D:(A;;GX;;;S-1-5-21-1)", commands);
+            Assert.All(commands.Split(" & "), c => Assert.StartsWith(@"C:\Windows\System32\netsh.exe ", c));
             Assert.Contains("program=\"C:\\Race Night\\mediamtx.exe\" remoteip=localsubnet", commands);
             Assert.All(commands.Split(" & ").Where(c => c.Contains("firewall add")), c => Assert.Contains("remoteip=localsubnet", c));
         }

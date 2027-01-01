@@ -9,6 +9,9 @@ namespace ImageServer
         /// <summary>The port browsers connect to, or 0 while it isn't running.</summary>
         int WebRtcPort { get; }
 
+        /// <summary>Whether other devices may connect. Changing it restarts the video server.</summary>
+        bool OnNetwork { get; set; }
+
         /// <summary>Streams these cameras for a while. Call again to keep them going. Cameras no longer listed stop.</summary>
         void Want(IEnumerable<FrameSource> sources);
 

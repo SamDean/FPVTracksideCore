@@ -263,6 +263,14 @@ namespace Webb
         {
             HttpListenerResponse response = context.Response;
 
+            // Windows picks a listener by the Host header and accepts on every address, so a
+            // "localhost" one still answers other devices that claim to have asked for localhost.
+            if (ThisMachineOnly && !Api.ApiAuth.IsLocal(context))
+            {
+                response.Abort();
+                return;
+            }
+
             if (context.Request.HttpMethod == "OPTIONS")
             {
                 response.AddHeader("Access-Control-Allow-Headers", "Content-Type, Accept, X-Requested-With, Authorization, X-Api-Token");

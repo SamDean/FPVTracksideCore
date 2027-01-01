@@ -23,6 +23,8 @@ namespace FfmpegMediaPlatform
         private DateTime wantedUntil;
         private bool disposed;
 
+        public bool OnNetwork { get { return server.OnNetwork; } set { server.OnNetwork = value; } }
+
         public int WebRtcPort { get { return server.WebRtcPort; } }
 
         public LiveVideoStreamer(LiveVideoServer server)

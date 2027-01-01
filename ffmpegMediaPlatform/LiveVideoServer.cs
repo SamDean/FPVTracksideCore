@@ -22,6 +22,7 @@ namespace FfmpegMediaPlatform
         private readonly object locker = new object();
         private Process process;
         private DateTime retryAfter;
+        private volatile bool onNetwork;
         private volatile int webRtcPort;
 
         // Being on this PC isn't enough to publish: a web page open in its browser is too.
@@ -30,6 +31,20 @@ namespace FfmpegMediaPlatform
         public int RtspPort { get; private set; }
         /// <summary>0 until the server is up. Never waits, so the UI thread can read it.</summary>
         public int WebRtcPort { get { return webRtcPort; } }
+
+        /// <summary>False keeps the video on this PC. Changing it stops the server, and the next camera to need it starts it again.</summary>
+        public bool OnNetwork
+        {
+            get { return onNetwork; }
+            set
+            {
+                if (onNetwork == value)
+                    return;
+                onNetwork = value;
+                // Starting can hold the lock for seconds, and this is called from the UI.
+                ThreadPool.QueueUserWorkItem(_ => Stop());
+            }
+        }
 
         public LiveVideoServer(string workingDirectory)
         {
@@ -75,7 +90,7 @@ namespace FfmpegMediaPlatform
                     int port = FreePort(ProtocolType.Tcp);
                     Directory.CreateDirectory(directory);
                     string config = Path.Combine(directory, "mediamtx.yml");
-                    File.WriteAllText(config, Config(RtspPort, port, FreePort(ProtocolType.Udp)));
+                    File.WriteAllText(config, Config(RtspPort, port, FreePort(ProtocolType.Udp), onNetwork));
 
                     process?.Dispose();
                     process = new Process
@@ -110,8 +125,9 @@ namespace FfmpegMediaPlatform
             }
         }
 
-        public static string Config(int rtspPort, int webRtcPort, int udpPort)
+        public static string Config(int rtspPort, int webRtcPort, int udpPort, bool onNetwork)
         {
+            string address = onNetwork ? "" : "127.0.0.1";
             return string.Join("\n", new[]
             {
                 "logLevel: warn",
@@ -136,9 +152,10 @@ namespace FfmpegMediaPlatform
                 "rtspTransports: [tcp]",
                 "rtspAddress: 127.0.0.1:" + rtspPort,
                 "webrtc: yes",
-                "webrtcAddress: :" + webRtcPort,
-                "webrtcLocalUDPAddress: :" + udpPort,
-                "webrtcIPsFromInterfaces: yes",
+                "webrtcAddress: " + address + ":" + webRtcPort,
+                "webrtcLocalUDPAddress: " + address + ":" + udpPort,
+                "webrtcIPsFromInterfaces: " + (onNetwork ? "yes" : "no"),
+                "webrtcAdditionalHosts: [" + address + "]",
                 "pathDefaults:",
                 "  overridePublisher: no",
                 "paths:",
@@ -205,8 +222,15 @@ namespace FfmpegMediaPlatform
 
         public void Dispose()
         {
+            Stop();
+        }
+
+        private void Stop()
+        {
             lock (locker)
             {
+                webRtcPort = 0;
+                retryAfter = DateTime.MinValue;
                 if (process == null)
                     return;
                 try

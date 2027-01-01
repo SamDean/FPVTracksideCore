@@ -33,9 +33,16 @@ namespace UI
         // Applies the settings to a server that hasn't started.
         public static void Attach(EventWebServer server)
         {
-            server.ThisMachineOnly = !ApplicationProfileSettings.Instance.HTTPServer;
+            SetThisMachineOnly(server, !ApplicationProfileSettings.Instance.HTTPServer);
             server.RestApi.RemoteRaceControl = ApplicationProfileSettings.Instance.HTTPServerRaceControl;
             server.RestApi.Sharing = new NetworkSharing(server);
+        }
+
+        private static void SetThisMachineOnly(EventWebServer server, bool only)
+        {
+            server.ThisMachineOnly = only;
+            if (ImageServer.VideoFrameWorks.LiveVideo != null)
+                ImageServer.VideoFrameWorks.LiveVideo.OnNetwork = !only;
         }
 
         public void Share(bool on)
@@ -80,7 +87,7 @@ namespace UI
 
         private async Task Apply(bool on)
         {
-            server.ThisMachineOnly = !on;
+            SetThisMachineOnly(server, !on);
             server.Relisten();
             await Task.Delay(200);
             for (int i = 0; i < 80 && !server.Listening; i++)
@@ -89,18 +96,23 @@ namespace UI
 
         private void Save(bool on)
         {
-            server.ThisMachineOnly = !on;
+            SetThisMachineOnly(server, !on);
             server.RestApi.RemoteRaceControl = on;
             ApplicationProfileSettings.Instance.HTTPServer = on;
             ApplicationProfileSettings.Instance.HTTPServerRaceControl = on;
             ApplicationProfileSettings.Write();
         }
 
+        [System.Runtime.Versioning.SupportedOSPlatform("windows")]
         private static void AskWindows(int port)
         {
             string video = Path.Combine(AppContext.BaseDirectory, "mediamtx", "mediamtx.exe");
-            ProcessStartInfo start = new ProcessStartInfo("cmd.exe", "/c " + WindowsCommands(port, video))
+            // Full paths: this runs as administrator, so nothing may be picked up from the app's folder.
+            string system = Environment.SystemDirectory;
+            string account = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+            ProcessStartInfo start = new ProcessStartInfo(Path.Combine(system, "cmd.exe"), "/d /c " + WindowsCommands(Path.Combine(system, "netsh.exe"), port, account, video))
             {
+                WorkingDirectory = system,
                 UseShellExecute = true,
                 Verb = "runas",
                 WindowStyle = ProcessWindowStyle.Hidden,
@@ -109,19 +121,19 @@ namespace UI
                 process?.WaitForExit();
         }
 
-        // Lets any account open the port, and lets devices on the same network reach it and the video
+        // Lets this account open the port, and lets devices on the same network reach it and the video
         // server. Rules are replaced, so asking twice leaves one of each.
-        public static string WindowsCommands(int port, string videoServer)
+        public static string WindowsCommands(string netsh, int port, string account, string videoServer)
         {
             const string rule = "FPVTrackside";
             return string.Join(" & ", new[]
             {
-                "netsh http delete urlacl url=http://+:" + port + "/",
-                "netsh http add urlacl url=http://+:" + port + "/ sddl=D:(A;;GX;;;S-1-1-0)",
-                "netsh advfirewall firewall delete rule name=\"" + rule + "\"",
-                "netsh advfirewall firewall add rule name=\"" + rule + "\" dir=in action=allow protocol=TCP localport=" + port + " remoteip=localsubnet",
-                "netsh advfirewall firewall delete rule name=\"" + rule + " video\"",
-                "netsh advfirewall firewall add rule name=\"" + rule + " video\" dir=in action=allow program=\"" + videoServer + "\" remoteip=localsubnet",
+                netsh + " http delete urlacl url=http://+:" + port + "/",
+                netsh + " http add urlacl url=http://+:" + port + "/ sddl=D:(A;;GX;;;" + account + ")",
+                netsh + " advfirewall firewall delete rule name=\"" + rule + "\"",
+                netsh + " advfirewall firewall add rule name=\"" + rule + "\" dir=in action=allow protocol=TCP localport=" + port + " remoteip=localsubnet",
+                netsh + " advfirewall firewall delete rule name=\"" + rule + " video\"",
+                netsh + " advfirewall firewall add rule name=\"" + rule + " video\" dir=in action=allow program=\"" + videoServer + "\" remoteip=localsubnet",
             });
         }
     }
