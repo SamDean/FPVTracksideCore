@@ -228,6 +228,8 @@ namespace Webb.Api
         [Doc("Whether a start would be accepted now.")] public bool CanStart { get; set; }
         [Doc("Whether race start/stop over HTTP is switched on in FPVTrackside's settings.")] public bool RaceControlEnabled { get; set; }
         [Doc("Seconds the current race has been running (0 if it isn't).")] public double ElapsedSeconds { get; set; }
+        [Doc("Seconds the current race has been stopped for in all, when it was resumed.")] public double PausedSeconds { get; set; }
+        [Doc("Pilots who are out of the current race: marked in FPVTrackside, or noticed by it when their video is lost.")] public List<Guid> CrashedOut { get; set; }
         [Doc("The selected race, or null.")] public RaceSummaryDto CurrentRace { get; set; }
         [Doc("The race after the selected one, or null.")] public RaceSummaryDto NextRace { get; set; }
     }

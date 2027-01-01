@@ -2005,12 +2005,6 @@ namespace RaceLib
 
             DateTime startOfPause = GetPauseStart(toResume);
 
-            if (startOfPause != default(DateTime))
-            {
-                TimeSpan pauseTime = DateTime.Now - startOfPause;
-                toResume.TotalPausedTime = pauseTime;
-            }
-
             if (toResume != CurrentRace)
             {
                 SetRace(toResume);
@@ -2023,6 +2017,12 @@ namespace RaceLib
 
             if (!StartDetection(ref start))
                 return false;
+
+            // Added to the stops before this one, and only once it has really resumed.
+            if (startOfPause != default(DateTime))
+            {
+                toResume.TotalPausedTime += DateTime.Now - startOfPause;
+            }
 
             if (toResume.Ended)
             {
@@ -2486,10 +2486,46 @@ namespace RaceLib
             return null;
         }
 
+        private readonly HashSet<Pilot> crashed = new HashSet<Pilot>();
+        private Race crashedRace;
+        private DateTime crashedStart;
+
+        // Who is out of the current race. Nobody once it is run again.
+        public Pilot[] CrashedPilots
+        {
+            get
+            {
+                lock (crashed)
+                {
+                    Race race = CurrentRace;
+                    return race != null && race == crashedRace && race.Start == crashedStart ? crashed.ToArray() : new Pilot[0];
+                }
+            }
+        }
+
+        private void SetCrashed(Pilot pilot, bool isOut)
+        {
+            lock (crashed)
+            {
+                Race race = CurrentRace;
+                if (race != crashedRace || race?.Start != crashedStart)
+                {
+                    crashed.Clear();
+                    crashedRace = race;
+                    crashedStart = race?.Start ?? default(DateTime);
+                }
+                if (isOut)
+                    crashed.Add(pilot);
+                else
+                    crashed.Remove(pilot);
+            }
+        }
+
         public void CrashedOut(Pilot pilot, Channel channel, bool manual)
         {
             if (EventManager.RaceManager.RaceRunning && pilot != null && channel != null)
             {
+                SetCrashed(pilot, true);
                 OnChannelCrashedOut?.Invoke(channel, pilot, manual);
             }
         }
@@ -2498,6 +2534,7 @@ namespace RaceLib
         {
             if (EventManager.RaceManager.RaceRunning && pilot != null && channel != null)
             {
+                SetCrashed(pilot, false);
                 OnChannelRecovered?.Invoke(channel, pilot);
             }
         }

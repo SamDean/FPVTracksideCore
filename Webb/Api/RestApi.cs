@@ -1190,6 +1190,8 @@ namespace Webb.Api
                 CanStart = state == "ready" && RaceManager.CanRunRace,
                 RaceControlEnabled = MayControlRaces(r),
                 ElapsedSeconds = state == "running" ? Math.Round(RaceManager.ElapsedTime.TotalSeconds, 3) : 0,
+                PausedSeconds = current != null ? Math.Round(current.TotalPausedTime.TotalSeconds, 3) : 0,
+                CrashedOut = RaceManager.CrashedPilots.Select(p => p.ID).ToList(),
                 CurrentRace = current != null ? ToSummary(current) : null,
                 NextRace = next != null ? ToSummary(next) : null,
             };

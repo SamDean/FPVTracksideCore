@@ -53,6 +53,8 @@ namespace Webb.Api
             races.OnRaceChanged += r => Signal();
             races.OnRaceRemoved += r => Signal();
             races.OnRacePilotsSet += r => Signal();
+            races.OnChannelCrashedOut += (c, p, m) => Signal();
+            races.OnChannelRecovered += (c, p) => Signal();
             races.OnPilotAdded += p => Signal();
             races.OnPilotRemoved += p => Signal();
 
