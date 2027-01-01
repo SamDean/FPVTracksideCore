@@ -89,10 +89,6 @@ useArena(() => arena.value ? { show: show.value } : null)
 
 <template>
   <ArenaPage :arena="arena">
-    <template #actions>
-      <SignIn />
-    </template>
-
     <template v-if="picked">
       <div class="beside-left">
         <h1>{{ picked.name }}</h1>

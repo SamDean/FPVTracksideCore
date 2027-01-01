@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const { control, race, canControl, start, stop, resume, next, previous, reset } = useFeed()
+const { connection, info, control, race, canControl, start, stop, resume, next, previous, reset } = useFeed()
 const { busy, run } = useCommand()
 /** The race the question is about. Someone else can select another while it is open. */
 const asking = shallowRef<{ id: string, name: string } | null>(null)
@@ -50,5 +50,7 @@ async function resetRace(): Promise<void> {
       </UModal>
     </template>
   </template>
-  <SignIn />
+  <NuxtLink v-if="connection === 'online' && !info?.raceControlEnabled" to="/settings/sharing?option=application.hTTPServerRaceControl" class="text-lg text-toned underline underline-offset-4 hover:text-white">
+    Turn on race control
+  </NuxtLink>
 </template>

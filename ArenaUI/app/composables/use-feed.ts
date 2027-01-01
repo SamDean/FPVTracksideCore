@@ -14,6 +14,18 @@ export interface Feed {
   race: ShallowRef<Race | null>
   view: ShallowRef<RaceView | null>
   canControl: ComputedRef<boolean>
+  /** May change the machine's settings and open events. */
+  isAdmin: ComputedRef<boolean>
+  /** A race is being flown or counted down, when much of FPVTrackside can't be changed. */
+  racing: ComputedRef<boolean>
+  /** What FPVTrackside is doing while it can't answer, when that was asked for here. */
+  away: Readonly<Ref<string | null>>
+  /** Sends something that makes FPVTrackside leave for a few seconds, and waits until it is `back`. */
+  goAway: (doing: string, send: () => Promise<unknown>, back?: (info: ApiInfo) => boolean) => Promise<void>
+  /** Runs something that keeps FPVTrackside from answering anyone else. */
+  quietly: <T>(send: () => Promise<T>) => Promise<T>
+  /** Reads the event again, after changing it. */
+  reread: () => void
   start: () => Promise<void>
   /** Ends the race, or cancels a countdown. */
   stop: () => Promise<void>
@@ -43,6 +55,21 @@ let clockRaceId: string | null = null
 let signature = ''
 let started = false
 let wake: (() => void) | null = null
+const away = ref<string | null>(null)
+const quiet = ref(false)
+let eventText = ''
+let eventReadAt = 0
+
+/** Called when FPVTrackside has loaded an event again, as a restart does. */
+export const onReload: (() => void)[] = []
+
+/** FPVTrackside isn't expected to answer now, so its silence means nothing. */
+export const isSilent = (): boolean => quiet.value || away.value !== null
+
+const EVENT_MS = 5000
+const AWAY_MS = 60000
+/** Long enough for FPVTrackside to have left, when it comes back too fast to be caught out. */
+const LEFT_MS = 6000
 
 /** Time on the race clock, as the app shows it. Null before the start. */
 export function raceClock(): number | null {
@@ -85,10 +112,17 @@ async function readEvent(): Promise<boolean> {
   info.value = nextInfo
   if (!nextInfo.eventId) {
     connection.value = 'no-event'
+    event.value = null
     return false
   }
-  event.value = await api.get<EventInfo>('event')
-  channelColors.value = await api.channelColors(nextInfo.eventId)
+  const next = await api.get<EventInfo>('event')
+  const colors = await api.channelColors(nextInfo.eventId)
+  eventReadAt = performance.now()
+  const text = JSON.stringify([next, colors])
+  if (text === eventText && event.value) return true
+  eventText = text
+  event.value = next
+  channelColors.value = colors
   signature = ''
   return true
 }
@@ -101,7 +135,7 @@ function clearRace(): void {
 }
 
 async function poll(): Promise<void> {
-  if (connection.value !== 'online' && !await readEvent()) return clearRace()
+  if ((connection.value !== 'online' || performance.now() - eventReadAt > EVENT_MS) && !await readEvent()) return clearRace()
   const next = await readControl()
   const current = next.currentRace
   if (!current) {
@@ -139,13 +173,14 @@ function delay(): number {
 async function run(): Promise<void> {
   while (started) {
     try {
-      await poll()
+      if (!isSilent()) await poll()
     }
     catch (error) {
       if (!(error instanceof ApiError)) console.error(error)
-      if (error instanceof ApiError && error.code === 'unauthorized') setToken(null)
-      else if (error instanceof ApiError && error.code === 'no_event') connection.value = 'no-event'
-      else if (!(error instanceof ApiError && ['busy', 'not_found'].includes(error.code))) connection.value = 'offline'
+      const code = error instanceof ApiError ? error.code : null
+      if (code === 'unauthorized') setToken(null)
+      else if (code === 'no_event' && !isSilent()) connection.value = 'no-event'
+      else if (code !== 'busy' && code !== 'not_found' && !isSilent()) connection.value = 'offline'
     }
     await new Promise<void>((resolve) => {
       const timer = setTimeout(resolve, delay())
@@ -154,6 +189,55 @@ async function run(): Promise<void> {
         resolve()
       }
     })
+  }
+}
+
+async function goAway(doing: string, send: () => Promise<unknown>, back: (info: ApiInfo) => boolean = () => true): Promise<void> {
+  const from = performance.now()
+  let left = false
+  away.value = doing
+  try {
+    try {
+      await send()
+    }
+    catch (error) {
+      // The web server can stop before its answer gets here.
+      if (!(error instanceof ApiError && error.code === 'offline')) throw error
+      left = true
+    }
+    while (performance.now() - from < AWAY_MS) {
+      await new Promise(resolve => setTimeout(resolve, 600))
+      try {
+        const next = await api.get<ApiInfo>('')
+        if (!next.eventId) left = true
+        else if (back(next) && (left || performance.now() - from > LEFT_MS)) {
+          info.value = next
+          connection.value = 'connecting'
+          for (const tell of onReload) tell()
+          return
+        }
+      }
+      catch (error) {
+        if (!(error instanceof ApiError)) throw error
+        left = true
+      }
+    }
+    throw new ApiError(0, 'offline', 'FPVTrackside hasn\'t come back after a minute. Look at its own window for a message.')
+  }
+  finally {
+    away.value = null
+    eventReadAt = -EVENT_MS
+    wake?.()
+  }
+}
+
+async function quietly<T>(send: () => Promise<T>): Promise<T> {
+  quiet.value = true
+  try {
+    return await send()
+  }
+  finally {
+    quiet.value = false
   }
 }
 
@@ -185,6 +269,15 @@ export function useFeed(): Feed {
     race,
     view,
     canControl,
+    isAdmin: computed(() => info.value?.role === 'admin'),
+    racing: computed(() => control.value?.state === 'running' || control.value?.state === 'starting'),
+    away: readonly(away),
+    goAway,
+    quietly,
+    reread(): void {
+      eventReadAt = -EVENT_MS
+      wake?.()
+    },
     start: () => command('race-control/start'),
     stop: () => command('race-control/stop'),
     resume: () => command('race-control/resume'),

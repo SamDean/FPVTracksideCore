@@ -21,7 +21,6 @@ const timeLeft = (): string => `${formatClock(Math.ceil(Math.max(0, limitMs.valu
 
 const notice = computed(() => {
   if (connection.value === 'connecting') return { title: 'Connecting to FPVTrackside' }
-  if (connection.value === 'no-event') return { title: 'No event is open', text: 'Open one in FPVTrackside and its races appear here.' }
   if (connection.value === 'offline') {
     return view.value && lostAt.value
       ? { title: 'FPVTrackside isn\'t answering', text: `This is how the race stood at ${lostAt.value.toLocaleTimeString()}. Trying again.` }
@@ -34,7 +33,8 @@ const notice = computed(() => {
 </script>
 
 <template>
-  <div :class="arenaFits ? 'pointer-events-none relative h-dvh overflow-hidden' : 'hall'">
+  <EventsView v-if="connection === 'no-event'" />
+  <div v-else :class="arenaFits ? 'pointer-events-none relative h-dvh overflow-hidden' : 'hall'">
     <AppHeader :floating="arenaFits">
       <RaceButtons />
       <UButton v-if="race?.eventType === 'Training'" size="xl" color="neutral" variant="subtle" to="/training">

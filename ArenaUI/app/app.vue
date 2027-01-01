@@ -12,5 +12,6 @@ useHead({ title: () => event.value ? `${event.value.name} – FPVTrackside Arena
   <UApp>
     <ArenaCanvas v-if="stage" :stage="stage" />
     <NuxtPage />
+    <AwayNotice />
   </UApp>
 </template>

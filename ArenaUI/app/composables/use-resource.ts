@@ -1,4 +1,5 @@
 import type { Ref, ShallowRef } from 'vue'
+import { isSilent } from '~/composables/use-feed'
 import { api, ApiError } from '~/lib/api'
 
 export interface Resource<T> {
@@ -26,7 +27,7 @@ export function useResource<T>(path: MaybeRefOrGetter<string | null>, everyMs: M
       return
     }
     try {
-      const next = document.hidden && data.value ? data.value : await api.get<T>(from)
+      const next = (document.hidden || isSilent()) && data.value ? data.value : await api.get<T>(from)
       if (call !== latest) return
       data.value = next
       error.value = null

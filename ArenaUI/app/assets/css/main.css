@@ -79,6 +79,21 @@ html[data-motion='off'] *::after {
   animation-duration: 0s !important;
 }
 
+/* The small links along the very top of every page. */
+.top-link {
+  padding: 0.1rem 0.45rem;
+  color: var(--color-night-200);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.top-link:hover,
+.top-link[aria-current='page'] {
+  color: #ffffff;
+}
+
 /* The arena's light and crowd, without the 3D, behind the pages that are for reading. */
 .hall {
   min-height: 100dvh;

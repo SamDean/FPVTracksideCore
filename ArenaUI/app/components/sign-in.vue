@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ApiError } from '~/lib/api'
 
-const { connection, info, canControl, signIn, signOut } = useFeed()
+const { connection, info, signIn, signOut } = useFeed()
 const { busy, run } = useCommand()
 const open = ref(false)
 const name = ref('')
@@ -28,16 +28,13 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <p v-if="connection === 'online' && !info?.raceControlEnabled" class="text-lg text-toned">
-    Race control is switched off in FPVTrackside
-  </p>
-  <UButton v-if="connection === 'online' && signedIn" variant="ghost" color="neutral" size="lg" :disabled="busy" :title="`Signed in as ${info?.signedInAs}`" @click="run(signOut)">
+  <button v-if="connection !== 'offline' && signedIn" type="button" class="top-link" :disabled="busy" :title="`Signed in as ${info?.signedInAs}`" @click="run(signOut)">
     Sign out
-  </UButton>
-  <UModal v-else-if="connection === 'online' && info?.raceControlEnabled && !canControl" v-model:open="open" title="Sign in" description="Use the name and password an admin gave you in FPVTrackside. Race control needs the Operator role.">
-    <UButton size="lg" color="neutral" variant="subtle">
+  </button>
+  <UModal v-else-if="connection !== 'offline' && info?.signedInVia === 'anonymous'" v-model:open="open" title="Sign in" description="Use the name and password an admin gave you in FPVTrackside. Operators run races. Admins can also change settings.">
+    <button type="button" class="top-link">
       Sign in
-    </UButton>
+    </button>
     <template #body>
       <form class="space-y-4" @submit.prevent="submit">
         <UFormField label="Name" required>
