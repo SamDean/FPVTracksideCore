@@ -7,6 +7,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Threading;
 using System.Threading.Tasks;
 using Tools;
 using UI.Nodes;
@@ -103,6 +104,44 @@ namespace UI.Tests
                 current.SetValue(null, theme);
                 instance.SetValue(null, settings);
             }
+        }
+
+        [Fact]
+        public async Task ManyWatchersShareAnAnswerNoOlderThanTheirQuestion()
+        {
+            int answered = 0;
+            SemaphoreSlim begun = new SemaphoreSlim(0), finish = new SemaphoreSlim(0);
+            using var server = new EventWebServer(data.FullName, action => Task.Run(() =>
+            {
+                Interlocked.Increment(ref answered);
+                begun.Release();
+                finish.Wait();
+                action();
+            }), new Opener()) { Url = "http://localhost:" + FreePort() + "/", ThisMachineOnly = true };
+            server.Start();
+            string url = server.Url + "api/v1/app/events";
+            using var http = new HttpClient(new SocketsHttpHandler { AutomaticDecompression = DecompressionMethods.All });
+
+            for (int i = 0; ; i++)
+            {
+                try { await http.GetStringAsync(server.Url + "api/v1/openapi.json"); break; }
+                catch (HttpRequestException) when (i < 50) { await Task.Delay(100); }
+            }
+
+            Task<string> first = http.GetStringAsync(url);
+            Assert.True(await begun.WaitAsync(10000));
+            // Too late for the first answer, which began before this event was there.
+            Event added = AddEvent("Race Day");
+            Task<string>[] watchers = Enumerable.Range(0, 20).Select(_ => http.GetStringAsync(url)).ToArray();
+            await Task.Delay(1000);
+            finish.Release(100);
+
+            await first;
+            Assert.All(await Task.WhenAll(watchers), text => Assert.Contains(added.ID.ToString(), text));
+            Assert.Equal(2, answered);
+
+            await http.GetStringAsync(url);
+            Assert.Equal(3, answered);
         }
 
         [Fact]

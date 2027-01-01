@@ -6,6 +6,7 @@ using Sound;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
@@ -44,7 +45,7 @@ namespace Webb
         // Requests are answered one at a time, but received and sent at each device's own pace, so a
         // phone with a bad connection doesn't keep the others waiting.
         private const int MaxBody = 16 * 1024 * 1024;
-        private readonly object answering = new object();
+        private readonly SemaphoreSlim answering = new SemaphoreSlim(1, 1);
         private readonly ConcurrentDictionary<HttpListenerContext, bool> busy = new ConcurrentDictionary<HttpListenerContext, bool>();
 
         public string Url { get; set; }
@@ -312,6 +313,7 @@ namespace Webb
 
         private async Task HandleRequest(HttpListenerContext context)
         {
+            long arrived = Stopwatch.GetTimestamp();
             HttpListenerResponse response = context.Response;
 
             // Windows picks a listener by the Host header and accepts on every address, so a
@@ -344,14 +346,19 @@ namespace Webb
             }
             else
             {
-                lock (answering)
+                await answering.WaitAsync();
+                try
                 {
                     if (!running)
                     {
                         response.Abort();
                         return;
                     }
-                    buffer = Response(context, body);
+                    buffer = Response(context, body, arrived);
+                }
+                finally
+                {
+                    answering.Release();
                 }
             }
             // Get a response stream and write the response to it.
@@ -364,7 +371,7 @@ namespace Webb
 
         private static readonly string[] controlPages = { Arena.ArenaUi.Prefix, Seeder.SeederUi.Prefix, "api" };
 
-        private byte[] Response(HttpListenerContext context, string requestBody)
+        private byte[] Response(HttpListenerContext context, string requestBody, long arrived)
         {
             string path = Uri.UnescapeDataString(context.Request.Url.AbsolutePath);
             string[] requestPath = path.Split('/').Where(s => !string.IsNullOrEmpty(s)).ToArray();
@@ -385,7 +392,7 @@ namespace Webb
             }
 
             byte[] apiResponse;
-            if (RestApi.TryHandle(context, requestPath, requestBody, out apiResponse))
+            if (RestApi.TryHandle(context, requestPath, requestBody, arrived, out apiResponse))
             {
                 return apiResponse;
             }
@@ -698,8 +705,8 @@ namespace Webb
             thread?.Join();
 
             // Nothing may use the event any more once this returns.
-            if (Monitor.TryEnter(answering, TimeSpan.FromSeconds(10)))
-                Monitor.Exit(answering);
+            if (answering.Wait(TimeSpan.FromSeconds(10)))
+                answering.Release();
             else
                 Logger.HTTP.Log(this, "A request is still being answered", null, Logger.LogType.Error);
 

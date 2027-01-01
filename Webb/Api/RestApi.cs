@@ -2,7 +2,9 @@ using RaceLib;
 using Sound;
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -77,9 +79,14 @@ namespace Webb.Api
 
         // ───────────────────────── dispatch ─────────────────────────
 
+        // The latest answer to each question, and when working it out began.
+        private readonly Dictionary<string, (long Began, byte[] Answer)> answers = new Dictionary<string, (long, byte[])>();
+        private const int MostAnswers = 64;
+        private const int WorthPacking = 2048;
+
         // Handles /api/v1/... Returns false for any other path so the web server
-        // serves it as before.
-        public bool TryHandle(HttpListenerContext context, string[] path, string body, out byte[] response)
+        // serves it as before. arrived is the Stopwatch time the request came in.
+        public bool TryHandle(HttpListenerContext context, string[] path, string body, long arrived, out byte[] response)
         {
             response = null;
             string[] prefix = Prefix.Split('/');
@@ -121,6 +128,12 @@ namespace Webb.Api
                 Body = body,
             };
 
+            // Everyone watching asks the same things at the same moment, and answering each in turn kept the
+            // race director waiting. An answer begun after this request came in is as fresh as its own would be.
+            string question = null;
+            long began = Stopwatch.GetTimestamp();
+            bool pack = (context.Request.Headers["Accept-Encoding"] ?? "").Contains("gzip", StringComparison.OrdinalIgnoreCase);
+
             object result;
             try
             {
@@ -139,6 +152,20 @@ namespace Webb.Api
                 req.Status = route.SuccessStatus;
                 req.Caller = route.Role > ApiRole.None ? ApiAuth.Require(context, route.Role) : ApiAuth.Identify(context);
                 RequireEvent(route);
+
+                if (req.Method == "GET")
+                {
+                    question = string.Join("|", req.Caller.Role, req.Caller.Via, req.Caller.Name, ApiAuth.IsTrustedLocal(context), pack, context.Request.RawUrl);
+                    lock (answers)
+                    {
+                        if (answers.TryGetValue(question, out (long Began, byte[] Answer) latest) && latest.Began >= arrived)
+                        {
+                            response = latest.Answer;
+                            SetHeaders(res, pack && response.Length > 1 && response[0] == 0x1f && response[1] == 0x8b);
+                            return true;
+                        }
+                    }
+                }
 
                 result = route.OffUIThread ? route.Handler(req) : OnUIThread(() => route.Handler(req));
 
@@ -162,10 +189,38 @@ namespace Webb.Api
                 result = new ApiErrorDto { Ok = false, Code = "internal", Error = e.Message };
             }
 
-            res.ContentType = "application/json; charset=utf-8";
-            res.AddHeader("Cache-Control", "no-store");
             response = Encoding.UTF8.GetBytes(ApiJson.Serialize(result));
+            pack &= response.Length > WorthPacking;
+            if (pack)
+            {
+                using MemoryStream packed = new MemoryStream();
+                using (GZipStream zip = new GZipStream(packed, CompressionLevel.Fastest))
+                {
+                    zip.Write(response);
+                }
+                response = packed.ToArray();
+            }
+            SetHeaders(res, pack);
+
+            if (question != null && res.StatusCode == 200)
+            {
+                lock (answers)
+                {
+                    if (answers.Count >= MostAnswers)
+                        answers.Clear();
+                    answers[question] = (began, response);
+                }
+            }
             return true;
+        }
+
+        private static void SetHeaders(HttpListenerResponse response, bool packed)
+        {
+            response.ContentType = "application/json; charset=utf-8";
+            response.AddHeader("Cache-Control", "no-store");
+            response.AddHeader("Vary", "Accept-Encoding");
+            if (packed)
+                response.AddHeader("Content-Encoding", "gzip");
         }
 
         public void RequireEvent(ApiRoute route)
@@ -223,14 +278,12 @@ namespace Webb.Api
         }
 
         // Held by the web server while it answers a request.
-        public object Answering { get; set; }
+        public SemaphoreSlim Answering { get; set; }
 
         private object Await(Task<object> task)
         {
             // Others needn't wait for it too.
-            bool held = Answering != null && Monitor.IsEntered(Answering);
-            if (held)
-                Monitor.Exit(Answering);
+            Answering?.Release();
             try
             {
                 if (!task.Wait((int)UIThreadTimeout.TotalMilliseconds, Stopping))
@@ -250,8 +303,7 @@ namespace Webb.Api
             }
             finally
             {
-                if (held)
-                    Monitor.Enter(Answering);
+                Answering?.Wait();
             }
         }
 
