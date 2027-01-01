@@ -238,7 +238,7 @@ Invalidations are recorded as `Marshall`. This is the call external lap-review t
 |---|---|---|
 | `GET /changes` | | Stays open and sends `data: changed` ([server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events)) when a lap, race or its pilots change, so you needn't poll. Read `/race-control` when it does |
 | `GET /timer` | | Each timer, whether it is connected and what it says about itself. `?signal=true` (Operator) adds how strongly it hears each channel, for setting its sensitivity |
-| `GET /race-control` | | What the race-director screen is doing: `none` / `ready` / `starting` / `running` / `finished`, the selected and next race, elapsed time, how long it was stopped, whether the timers are connected, and who has crashed out |
+| `GET /race-control` | | What the race-director screen is doing: `none` / `ready` / `starting` / `running` / `finished`, the selected and next race, elapsed time, how long it was stopped, whether the timers are connected, who has crashed out, and a race that was interrupted by FPVTrackside closing |
 | `PUT /race-control/current` | W | Select a race (`{"raceId": "…"}`, or `null` to clear) |
 | `POST /race-control/next` · `/previous` | W | Select the next / previous race |
 | `POST /race-control/start` | W | Start the selected race — the same as pressing Start, countdown and sounds included |
@@ -316,7 +316,7 @@ Everything on the FPVTrackside screen. These need the FPVTrackside window (the s
 | `PATCH /app/view` | W | Pilot list, worm, laps, subtitles, TTS/WAV mute, auto-runner pause / add seconds, channel tiles (`channelVisibility` ±n), re-order tiles |
 | `POST /app/replay` | W | Open a race on the Replay tab |
 | `POST /app/channel-groups/{n}/crashed-out` | W | Toggle a channel group's tile |
-| `GET /video` | | Where each channel's live video is, for browsers (WebRTC). Ask every few seconds to keep it running. `?cameras=all` adds every camera and its state, for an Admin |
+| `GET /video` | | Where each channel's live video is, for browsers (WebRTC). Ask every few seconds to keep it running. `?cameras=all` adds every camera and its state, for an Admin. Lists no channels for those the *Who can watch live video* setting leaves out |
 | `GET /app/commands` | | Every command by name: race buttons, tabs, scenes, view switches, sounds, OBS, settings dialogs, new windows, web pages, data actions |
 | `POST /app/commands/{name}` | W | Run one (e.g. `tab-lapcount`, `scene-raceresults`, `announce-race`, `open-timing-settings`, `window-replay`). Handy for a Stream Deck: one URL, no body |
 | `GET /app/events` | | The events FPVTrackside has |
@@ -333,7 +333,8 @@ The commands marked `raceControl` in the list (start, stop, reset, delete…) ne
 | `POST /race-control/stop` | W | Now the Stop button exactly: ends the race or cancels the countdown, and stops the recording |
 | `POST /race-control/emergency-stop` | W | Emergency stop |
 | `POST /race-control/clear` | W | The Clear button |
-| `POST /race-control/resume` | W | Resume a finished race |
+| `POST /race-control/resume` | W | Resume a finished race. With none selected, the one in `interrupted` |
+| `POST /race-control/end-interrupted` | W | End the race in `interrupted` at its last crossing. Its laps and result are kept |
 | `POST /race-control/start-stop-next` | W | Whatever the start/stop shortcut would do now |
 
 ### Sound

@@ -84,6 +84,7 @@ Use a network you trust. The pages aren't encrypted.
 | Waiting: no timer is set up | Settings > Timing > Timers |
 | Waiting: the timer isn't connected | Check its power and network, then press **Test** in Settings > Timing > Timers |
 | "The timer isn't connected" during a race | Laps are being missed. It starts timing again by itself when the timer is back; add the missed laps with **Fix laps** |
+| "Race … was interrupted" | The PC lost power or FPVTrackside closed during that race. Carry on, end it where it was cut off, or fly it again. The laps until then are kept |
 | A camera isn't connected | Close other programs that use it, such as OBS, then look again |
 | Choppy video with many cameras | Choose a smaller resolution for each camera: 480p is plenty for a small screen |
 | The arena didn't open | Go to `http://localhost:8080/arena/` in Chrome or Edge |
