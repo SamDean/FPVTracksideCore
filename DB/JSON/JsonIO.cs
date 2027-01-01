@@ -127,7 +127,8 @@ namespace DB.JSON
                     using (FileStream stream = new FileStream(unfinished, FileMode.Create, FileAccess.Write, FileShare.None))
                     {
                         stream.Write(Encoding.UTF8.GetBytes(json));
-                        stream.Flush(true);
+                        // Right onto the disk, which takes a while, so only for the laps.
+                        stream.Flush(array is Race[] races && races.Any(r => r.Detections != null && r.Detections.Any()));
                     }
                     File.Move(unfinished, filename, true);
 

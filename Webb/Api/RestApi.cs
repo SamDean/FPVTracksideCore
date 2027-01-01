@@ -1393,6 +1393,7 @@ namespace Webb.Api
             dto.EventType = round.EventType.ToString();
             dto.Order = round.Order;
             dto.Stage = round.Stage?.Name;
+            dto.MakesRounds = round.Stage?.GeneratesRounds ?? false;
             dto.ExternalId = round.ExternalID;
             dto.RaceCount = RaceManager.GetRaces(round).Length;
             return dto;

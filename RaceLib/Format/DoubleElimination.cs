@@ -36,13 +36,14 @@ namespace RaceLib.Format
                 lastRoundRaces = EventManager.RaceManager.GetRaces(plan.CallingRound);
             }
 
-            int winnerRacePilots = lastRoundRaces.Where(r => r.Bracket != Brackets.Losers).GetPilots().Count();
-            int loserRacePilots = lastRoundRaces.Where(r => r.Bracket == Brackets.Losers).GetPilots().Count();
+            // Everyone left was in one race, so that was the final.
+            if (lastRoundRaces.Any() && lastRoundRaces.All(r => r.Bracket == Brackets.None))
+                return new Race[0];
 
-            int totalWinnerSpots = (int)Math.Ceiling(winnerRacePilots / 2.0f);
-            int newLoserSpots = winnerRacePilots - totalWinnerSpots;
-
-            int loserWinnerSpots = (int)Math.Ceiling(loserRacePilots / 2.0f);
+            // Half of each race goes through, rounded up, as in TopHalf.
+            int totalWinnerSpots = lastRoundRaces.Where(r => r.Bracket != Brackets.Losers).Sum(r => TopHalf(r));
+            int newLoserSpots = lastRoundRaces.Where(r => r.Bracket != Brackets.Losers).Sum(r => r.PilotCount - TopHalf(r));
+            int loserWinnerSpots = lastRoundRaces.Where(r => r.Bracket == Brackets.Losers).Sum(r => TopHalf(r));
 
             int totalLoserSpots = loserWinnerSpots + newLoserSpots;
             List<Race> newRaces = new List<Race>();
@@ -68,7 +69,7 @@ namespace RaceLib.Format
                 }
 
                 IEnumerable<Race> union = preExisting.Union(newRaces);
-                IEnumerable<Pilot> allPilots = winners.Union(losers);
+                IEnumerable<Pilot> allPilots = winners.Union(losers).Except(alreadyPlaced);
 
                 AssignPilots(db, union, lastRoundRaces, allPilots.ToList(), Brackets.None, plan);
                 return newRaces;
@@ -113,13 +114,13 @@ namespace RaceLib.Format
 
         private void AssignPilots(IDatabase db, IEnumerable<Race> allRoundRaces, IEnumerable<Race> previousRoundRaces, IEnumerable<Pilot> pilots, Brackets bracket, RoundPlan plan)
         {
-            Race[] races = allRoundRaces.OfBracket(bracket).ToArray();
+            Race[] races = allRoundRaces.OfBracket(bracket).Where(r => !r.Started).ToArray();
 
             // Order them by last race, effectively "rotating" them
             Pilot[] orderedPilots = pilots.OrderBy(p => GetLastRaceNumber(previousRoundRaces, plan.CallingRound, p)).ToArray();
             foreach (Pilot p in orderedPilots)
             {
-                Race race = races.OrderBy(r => r.PilotCount).FirstOrDefault();
+                Race race = races.Where(r => r.PilotCount < plan.Channels.GetChannelGroups().Count()).OrderBy(r => r.PilotCount).FirstOrDefault();
                 if (race == null)
                     continue;
 
@@ -157,15 +158,33 @@ namespace RaceLib.Format
             return race.RaceNumber;
         }
 
+        private static int TopHalf(Race race)
+        {
+            return (int)Math.Ceiling(race.PilotCount / 2.0f);
+        }
+
         private bool TopHalf(Race race, Pilot pilot)
         {
-            int topHalf = (int)Math.Ceiling(race.PilotCount / 2.0f);
+            int topHalf = TopHalf(race);
             int position = EventManager.ResultManager.GetPosition(race, pilot);
 
             if (position <= 0)
                 return false;
 
-            return position <= topHalf;
+            // Pilots who share a place, such as those who crashed at the start, go by their best laps of the day.
+            int ahead = race.Pilots.Count(p => p != pilot && IsAhead(race, p, pilot, position));
+            return position <= topHalf && ahead < topHalf;
+        }
+
+        private bool IsAhead(Race race, Pilot other, Pilot pilot, int position)
+        {
+            int otherPosition = EventManager.ResultManager.GetPosition(race, other);
+            if (otherPosition != position)
+                return otherPosition > 0 && otherPosition < position;
+
+            int best = EventManager.LapRecordManager.GetPBTimePosition(pilot);
+            int otherBest = EventManager.LapRecordManager.GetPBTimePosition(other);
+            return otherBest != best ? otherBest < best : other.ID.CompareTo(pilot.ID) < 0;
         }
 
         public void MakeWinnersLosers(IEnumerable<Race> lastRoundRaces, ref List<Pilot> winners, ref List<Pilot> losers)

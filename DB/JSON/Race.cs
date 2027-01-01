@@ -27,6 +27,7 @@ namespace DB.JSON
         public Guid Round { get; set; }
 
         public int TargetLaps { get; set; }
+        public bool OwnTargetLaps { get; set; }
 
         public string PrimaryTimingSystemLocation { get; set; }
 

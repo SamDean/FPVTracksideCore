@@ -143,7 +143,7 @@ namespace RaceLib.Format
             var formats = roundSheetFormatsSafe;
             foreach (var format in formats)
             {
-                format.CreatePilotMap(null);
+                format.PilotsChanged();
             }
         }
 
@@ -308,6 +308,7 @@ namespace RaceLib.Format
     public class RoundSheetFormat : IDisposable
     {
         private Dictionary<string, Pilot> pilotMap;
+        private readonly HashSet<Pilot> placeholders = new HashSet<Pilot>();
         
         public SheetFormatManager SheetFormatManager { get; private set; }
 
@@ -367,7 +368,71 @@ namespace RaceLib.Format
             }
         }
 
+        // Someone joined, left or was edited. Everyone who has a place in the sheet keeps it, as their results
+        // are entered there, and newcomers get the places that are left.
+        public void PilotsChanged()
+        {
+            Pilot[] inEvent = SheetFormatManager.EventManager.Event.Pilots.ToArray();
+            Queue<Pilot> unplaced = new Queue<Pilot>(inEvent.Except(pilotMap.Values));
+            foreach (string place in SheetFormat.GetPilots())
+            {
+                if (unplaced.Count == 0)
+                    break;
+                if (!pilotMap.TryGetValue(place, out Pilot pilot) || placeholders.Contains(pilot))
+                    pilotMap[place] = unplaced.Dequeue();
+            }
+            SavePilotMap();
+        }
+
+        private void SavePilotMap()
+        {
+            string places = string.Join("\n", pilotMap.Where(p => !placeholders.Contains(p.Value)).Select(p => p.Key + "\t" + p.Value.ID));
+            if (Stage.SheetPilots == places)
+                return;
+            Stage.SheetPilots = places;
+            using (IDatabase db = DatabaseFactory.Open(SheetFormatManager.EventManager.EventId))
+            {
+                db.Update(Stage);
+            }
+        }
+
+        private bool LoadPilotMap()
+        {
+            if (string.IsNullOrEmpty(Stage.SheetPilots))
+                return false;
+
+            pilotMap.Clear();
+            foreach (string line in Stage.SheetPilots.Split('\n'))
+            {
+                string[] place = line.Split('\t');
+                Pilot pilot = place.Length == 2 && Guid.TryParse(place[1], out Guid id) ? FindPilot(id) : null;
+                if (pilot != null)
+                    pilotMap[place[0]] = pilot;
+            }
+            return pilotMap.Any();
+        }
+
+        // Also one who has left the event since, for the results they have in the sheet.
+        private Pilot FindPilot(Guid id)
+        {
+            return SheetFormatManager.EventManager.GetPilot(id) ?? SheetFormatManager.RaceManager.Races.SelectMany(r => r.Pilots).FirstOrDefault(p => p.ID == id);
+        }
+
         public void CreatePilotMap(Pilot[] assignedPilots)
+        {
+            bool reopening = assignedPilots == null || !assignedPilots.Any();
+            if (reopening)
+            {
+                GetCreateRounds();
+                if (LoadPilotMap())
+                    return;
+            }
+
+            FillPilotMap(assignedPilots);
+            SavePilotMap();
+        }
+
+        private void FillPilotMap(Pilot[] assignedPilots)
         {
             pilotMap.Clear();
 
@@ -445,6 +510,7 @@ namespace RaceLib.Format
                 try
                 {
                     fakePilot = new Pilot() { Name = fakeName };
+                    placeholders.Add(fakePilot);
 
                     // DO NOT add fake pilots to the global Event.Pilots collection.
                     // Keeping them local prevents placeholders leaking into later rounds.
@@ -815,10 +881,10 @@ namespace RaceLib.Format
             int roundNumber = race.RoundNumber - Offset;
 
             // Get the specifc race.
-            SheetRace sfRace = SheetFormat.GetRaces(round.EventType.ToString(), round.RoundNumber - Offset).FirstOrDefault(r => r.Round == round.RoundNumber && r.Number == race.RaceNumber);
+            SheetRace sfRace = SheetFormat.GetRaces(round.EventType.ToString(), round.RoundNumber - Offset).FirstOrDefault(r => r.Round == roundNumber && r.Number == race.RaceNumber);
             if (sfRace != null) 
             {
-                string[] newPilotSheetNames = race.Pilots.Select(r => GetPilotSheetName(r)).ToArray();
+                string[] newPilotSheetNames = race.Pilots.Select(r => GetPilotSheetName(r)).Where(n => !string.IsNullOrEmpty(n)).ToArray();
                 string[] oldPilotSheetNames = sfRace.PilotChannels.Select(r => r.PilotSheetName).ToArray();
 
                 // foreach pilot that exists in the sheet, but not in the race.

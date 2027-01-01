@@ -106,6 +106,10 @@ namespace RaceLib
         [Category("Editable Details")]
         public int TargetLaps { get; set; }
 
+        // TargetLaps was chosen for this race, rather than taken from the event.
+        [System.ComponentModel.Browsable(false)]
+        public bool OwnTargetLaps { get; set; }
+
         [Category("Editable Details")]
         
         public EventTypes Type
@@ -557,7 +561,7 @@ namespace RaceLib
 
         public bool ClearPilots(IDatabase db)
         {
-            if (Ended)
+            if (Ended || Started)
                 return false;
 
             PilotChannel[] toDelete = PilotChannelsSafe;

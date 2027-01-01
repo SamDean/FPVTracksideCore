@@ -38,6 +38,11 @@ function generate(round, pilots, channels, options)
         for _, id in ipairs(winners) do table.insert(all_active, id) end
         for _, id in ipairs(losers) do table.insert(all_active, id) end
 
+        -- One pilot left is the winner, and has nobody left to race.
+        if all_results_in() and #all_active <= 1 then
+            return {}
+        end
+
         -- Collapse into a single grand final only when:
         --   1. every race in the current round has finished (so we have complete information), AND
         --   2. the remaining pilots all fit in one race, AND

@@ -50,7 +50,7 @@ namespace RaceLib.Format
             List<Race> newRaces = new List<Race>();
             var Pilots = new List<Pilot>();
 
-            if (!races.Any())
+            if (!races.Any() || preExisting.Any(r => r.Started))
             {
                 return newRaces;
             }
@@ -175,8 +175,9 @@ namespace RaceLib.Format
         {
             Round round = race.Round;
             
-            // Need to update all results in the round..
-            Result[] roundResults = ResultManager.GetResults(r => r.Round == round).OrderBy(r => r.LapsFinished).ThenByDescending(r => r.Time).ToArray();
+            // Need to update all results in the round.. The race's own aren't saved yet.
+            Result[] saved = ResultManager.GetResults(r => r.Round == round && r.Race != race).ToArray();
+            Result[] roundResults = saved.Concat(results).OrderBy(r => r.LapsFinished).ThenByDescending(r => r.Time).ToArray();
             for (int i = 0; i < roundResults.Count(); i++)
             {
                 roundResults[i].Points = i + 1;
@@ -184,7 +185,7 @@ namespace RaceLib.Format
 
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
             {
-                db.Update(roundResults);
+                db.Update(saved);
             }
         }
 

@@ -32,11 +32,15 @@ namespace Webb.Api
             Write("PUT", "races/{raceId}/pilots/{pilotId}/result", "Results", "Set a pilot's result by hand", typeof(PilotResultRequest), typeof(RaceDto), SetPilotResult,
                 "Ends the race if it hasn't been flown. Refused (409) while the race is running. Changing a lap afterwards works the results out again.");
 
+            Write("PUT", "races/{raceId}/results", "Results", "Set a race's whole result by hand", typeof(PlaceRequest), typeof(RaceDto), SetRaceResults,
+                "The body is an array of the race's pilots in finishing order. Those left out didn't finish. Otherwise as for one pilot, but a bracket sees it all at once.", requestArray: true);
+
             Examples(new Dictionary<string, string>
             {
                 ["POST rounds/{roundId}/next"] = "{ \"how\": \"Shuffle\", \"newChannels\": false }",
                 ["POST rounds/{roundId}/format"] = "{ \"format\": \"DoubleElimination\" }",
                 ["PUT rounds/{roundId}/totals"] = "{ \"by\": \"Points\" }",
+                ["PUT races/{raceId}/results"] = "[ { \"pilot\": \"{{pilot.name}}\" } ]",
                 ["PUT races/{raceId}/pilots/{pilotId}/result"] = "{ \"position\": 1 }",
             });
         }
@@ -61,14 +65,17 @@ namespace Webb.Api
                 throw ApiException.BadRequest("'how' must be one of " + string.Join(", ", Enum.GetNames<NextRoundKind>()));
             if (body.Races.HasValue && (body.Races < 1 || body.Races > 100))
                 throw ApiException.BadRequest("'races' must be from 1 to 100");
+            EventTypes type = ParseEventType(body.EventType, round.EventType);
+            if (type != round.EventType && (how == NextRoundKind.Final || how == NextRoundKind.Continue))
+                throw ApiException.BadRequest("'eventType' can't be changed for " + how);
 
-            RoundPlan plan = how == NextRoundKind.Copy || how == NextRoundKind.Final || how == NextRoundKind.Continue ? null : PlanRound(round, how, body);
+            RoundPlan plan = how == NextRoundKind.Copy || how == NextRoundKind.Final || how == NextRoundKind.Continue ? null : PlanRound(round, how, body, type);
             return MakeRounds(round, plan?.Pilots, () =>
             {
                 switch (how)
                 {
                     case NextRoundKind.Copy:
-                        RoundManager.CloneRound(round, round.Stage);
+                        RoundManager.CloneRound(round, type == round.EventType ? round.Stage : null, type);
                         break;
                     case NextRoundKind.Final:
                         RoundManager.GenerateFinal(round);
@@ -83,9 +90,10 @@ namespace Webb.Api
             });
         }
 
-        private RoundPlan PlanRound(Round round, NextRoundKind how, RoundNextRequest body)
+        private RoundPlan PlanRound(Round round, NextRoundKind how, RoundNextRequest body, EventTypes type)
         {
             RoundPlan plan = new RoundPlan(eventManager, round, round.Stage);
+            plan.EventType = type;
             plan.ChannelChange = body.NewChannels ? RoundPlan.ChannelChangeEnum.Change : RoundPlan.ChannelChangeEnum.KeepFromPreviousRound;
             if (body.Channels != null && body.Channels.Any())
                 plan.Channels = EventChannels(body.Channels);
@@ -130,7 +138,7 @@ namespace Webb.Api
             RoundFormatDto format = RoundFormats().FirstOrDefault(f => string.Equals(f.Key, body.Format, StringComparison.OrdinalIgnoreCase));
             if (format == null)
                 throw ApiException.BadRequest("unknown format '" + body.Format + "'; see GET rounds/formats");
-            if (round.Stage != null)
+            if (round.Stage != null && round.Stage.GeneratesRounds)
                 throw ApiException.Conflict("the round is already in the stage " + round.Stage.Name);
 
             Pilot[] pilots = body.Pilots != null ? DistinctPilots(body.Pilots) : eventManager.Event.Pilots.Where(p => p != null && !p.PracticePilot).ToArray();
@@ -251,15 +259,35 @@ namespace Webb.Api
             return Totals(round, by);
         }
 
-        private object SetPilotResult(ApiRequest r)
+        private Race RaceWithResults(ApiRequest r)
         {
             Race race = RaceRef(r);
             NotWhileRunning(race);
+            if (!race.Type.HasPoints())
+                throw ApiException.Conflict("only races with points have results to set");
+            return race;
+        }
+
+        private object SetRaceResults(ApiRequest r)
+        {
+            Race race = RaceWithResults(r);
+            List<PlaceRequest> places = r.BodyAsArray<List<PlaceRequest>>();
+            Pilot[] order = DistinctPilots(places.Select(p => p.Pilot));
+            Pilot other = order.FirstOrDefault(p => !race.HasPilot(p));
+            if (other != null)
+                throw ApiException.BadRequest(other.Name + " isn't in the race");
+
+            eventManager.ResultManager.SetResults(race, order, order.Where((p, i) => places[i].Dnf));
+            Log("result set by hand " + race.RaceName);
+            return ToDto(race);
+        }
+
+        private object SetPilotResult(ApiRequest r)
+        {
+            Race race = RaceWithResults(r);
             Pilot pilot = PilotRef(r.Param("pilotId"));
             if (!race.HasPilot(pilot))
                 throw ApiException.NotFound("pilot in the race");
-            if (!race.Type.HasPoints())
-                throw ApiException.Conflict("only races with points have results to set");
 
             PilotResultRequest body = r.BodyAs<PilotResultRequest>();
             int last = eventManager.Event.Channels.GetChannelGroups().Count();
@@ -297,6 +325,7 @@ namespace Webb.Api
     public class RoundNextRequest
     {
         [Doc("How its races are made.", Required = true, Values = new[] { "Shuffle", "Copy", "Ordered", "Seeded", "Final", "Continue" })] public string How { get; set; }
+        [Doc("Race type of the new round. The same as this one when left out. Not for Final and Continue.", Example = "Race")] public string EventType { get; set; }
         [Doc("Shuffle: also move pilots to other channels. Otherwise they keep theirs where they can.")] public bool NewChannels { get; set; }
         [Doc("Shuffle, Ordered and Seeded: the pilots (IDs or names), best first. All of the round's pilots when left out.")] public List<string> Pilots { get; set; }
         [Doc("Shuffle, Ordered and Seeded: number of races. As few as fit when left out.")] public int? Races { get; set; }
@@ -336,6 +365,13 @@ namespace Webb.Api
         [Doc("Points, laps or packs. 0 when it is about time.")] public int Total { get; set; }
         [Doc("Seconds, when it is about time. Null without one.")] public double? TimeSeconds { get; set; }
         [Doc("Points, laps or packs in each of `rounds`. Null where the pilot has none.")] public List<int?> PerRound { get; set; }
+    }
+
+    [Doc("A pilot's place in a result set by hand.")]
+    public class PlaceRequest
+    {
+        [Doc("Pilot ID or name.", Required = true)] public string Pilot { get; set; }
+        [Doc("Did not finish.")] public bool Dnf { get; set; }
     }
 
     [Doc("A result set by hand.")]

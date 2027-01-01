@@ -10,7 +10,7 @@ namespace UI.Tests
     // A new race event with pilots, in a folder of its own.
     internal static class TestEvent
     {
-        public static void Open(int pilots, Action<EventManager, Pilot[]> test)
+        public static void Open(int pilots, Action<EventManager, Pilot[]> test, int channels = 4, string sheet = null)
         {
             DirectoryInfo previous = IOTools.WorkingDirectory;
             DirectoryInfo data = Directory.CreateTempSubdirectory("ft-test-");
@@ -18,8 +18,10 @@ namespace UI.Tests
             Logger.Init(data.CreateSubdirectory("log"));
             try
             {
+                if (sheet != null)
+                    File.Copy(Path.Combine(AppContext.BaseDirectory, "formats", sheet), Path.Combine(data.CreateSubdirectory("formats").FullName, sheet));
                 DatabaseFactory.Init(new DB.DatabaseFactory(data, data.CreateSubdirectory("events")));
-                Event ev = new Event { ID = Guid.NewGuid(), Name = "Rounds", EventType = EventTypes.Race, Laps = 3, Channels = Channel.RaceBand.Where((c, i) => i % 2 == 0).ToArray() };
+                Event ev = new Event { ID = Guid.NewGuid(), Name = "Rounds", EventType = EventTypes.Race, Laps = 3, Channels = channels == 4 ? Channel.RaceBand.Where((c, i) => i % 2 == 0).ToArray() : Channel.RaceBand.Take(channels).ToArray() };
                 using (IDatabase db = DatabaseFactory.Open(Guid.Empty))
                     db.Insert(ev);
 

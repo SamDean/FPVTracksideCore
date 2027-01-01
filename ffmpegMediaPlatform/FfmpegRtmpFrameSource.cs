@@ -205,6 +205,8 @@ namespace FfmpegMediaPlatform
             return null;
         }
 
+        protected override bool ScalesToMode { get { return true; } }
+
         protected override ProcessStartInfo GetProcessStartInfo()
         {
             string url = VideoConfig.URL;

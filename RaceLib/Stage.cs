@@ -38,6 +38,10 @@ namespace RaceLib
         [Category("Advanced")]
         public string SheetFormatFilename { get; set; }
 
+        // Which pilot has which place in the sheet: a line each, with the place, a tab and the pilot's ID.
+        [System.ComponentModel.Browsable(false)]
+        public string SheetPilots { get; set; }
+
         [Category("Advanced")]
         public bool HasSheetFormat
         {

@@ -70,6 +70,12 @@ namespace Webb.Api
                 race.TargetLaps = targetLaps.Value;
                 changed = true;
             }
+            // 0 goes back to the event's.
+            if (targetLaps.HasValue && race.OwnTargetLaps != targetLaps > 0)
+            {
+                race.OwnTargetLaps = targetLaps > 0;
+                changed = true;
+            }
             if (changed)
             {
                 using (RaceLib.IDatabase db = RaceLib.DatabaseFactory.Open(eventManager.EventId))

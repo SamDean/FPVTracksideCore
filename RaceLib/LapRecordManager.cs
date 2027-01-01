@@ -194,6 +194,23 @@ namespace RaceLib
             {
                 UpdatePilot(p);
             }
+            UpdateOverallBest();
+        }
+
+        // From the pilots' bests, for when the laps that held it are gone.
+        private void UpdateOverallBest()
+        {
+            lock (Records)
+            {
+                overallBest.Clear();
+                foreach (PilotLapRecord plr in Records.Values)
+                {
+                    foreach (int consecutive in ConsecutiveLapsToTrack)
+                    {
+                        IsOverallBest(consecutive, plr.GetBestConsecutiveLaps(consecutive));
+                    }
+                }
+            }
         }
 
         public void UpdatePilot(Pilot pilot)
@@ -277,6 +294,7 @@ namespace RaceLib
         public void UpdateAll()
         {
             UpdatePilots(Records.Keys);
+            UpdateOverallBest();
         }
 
         public void UpdatePilots(IEnumerable<Pilot> pilots)

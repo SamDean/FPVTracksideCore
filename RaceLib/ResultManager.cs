@@ -247,14 +247,16 @@ namespace RaceLib
             if (dropWorstRound && results.Count() > 1)
             {
                 var raceResults = results.Where(r => r.ResultType == Result.ResultTypes.Race);
-                var orderedRounds = raceResults.Select(r => r.Round).OrderBy(r => r.Order);
+                Round[] flown = raceResults.Select(r => r.Round).Distinct().ToArray();
 
-                Round first = orderedRounds.FirstOrDefault();
-                Round last = orderedRounds.LastOrDefault();
-
-                if (first != null && last != null)
+                if (flown.Any())
                 {
-                    int roundCount = EventManager.RoundManager.CountRounds(first, last);
+                    // Also those before the pilot's first or after their last, once everyone has flown them.
+                    Stage stage = flown.First().Stage;
+                    Round last = flown.OrderBy(r => r.Order).Last();
+                    int roundCount = stage == null
+                        ? EventManager.RoundManager.CountRounds(flown.OrderBy(r => r.Order).First(), last)
+                        : EventManager.RoundManager.GetStageRounds(stage).Count(r => flown.Contains(r) || (r.EventType.HasPoints() && EventManager.RaceManager.GetRaces(r).Any() && EventManager.RoundManager.AllRacesFinished(r)));
                     int raceResultCount = raceResults.Count();
 
                     // If there are less results than rounds, we don't need to drop a round as the pilot has already missed one.
@@ -602,7 +604,32 @@ namespace RaceLib
             return true;
         }
 
+        // The whole race in one go, best first, so a bracket isn't made from half of it. Pilots who aren't in
+        // the order or are in didntFinish are DNF.
+        public void SetResults(Race race, IEnumerable<Pilot> order, IEnumerable<Pilot> didntFinish)
+        {
+            int position = 1;
+            foreach (Pilot pilot in order.Except(didntFinish))
+            {
+                SetResultNoTrigger(race, pilot, position, GetPoints(position), false);
+                position++;
+            }
+            int last = EventManager.GetMaxPilotsPerRace();
+            foreach (Pilot pilot in race.Pilots.Except(order.Except(didntFinish)))
+            {
+                SetResultNoTrigger(race, pilot, last, PointsSettings.DNFPoints, true);
+            }
+            RaceResultsChanged?.Invoke(race);
+        }
+
         public Result SetResult(Race race, Pilot pilot, int position, int points, bool dnf)
+        {
+            Result result = SetResultNoTrigger(race, pilot, position, points, dnf);
+            RaceResultsChanged?.Invoke(race);
+            return result;
+        }
+
+        private Result SetResultNoTrigger(Race race, Pilot pilot, int position, int points, bool dnf)
         {
             if (!race.Ended)
             {
@@ -642,8 +669,6 @@ namespace RaceLib
             {
                 db.Upsert(r);
             }
-
-            RaceResultsChanged?.Invoke(race);
 
             return r;
         }

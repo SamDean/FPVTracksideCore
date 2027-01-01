@@ -377,7 +377,13 @@ namespace FfmpegMediaPlatform
                 if (!inited && e.Data != null && e.Data.Contains("Stream") && e.Data.Contains("Video:"))
                 {
                     Tools.Logger.VideoLog.LogDebugCall(this, $"Found Stream line: {e.Data}");
-                    
+
+                    if (ScalesToMode)
+                    {
+                        InitializeFrameProcessing();
+                        return;
+                    }
+
                     // Look for resolution pattern like "640x480" 
                     Regex resolutionRegex = new Regex(@"(\d{3,4})x(\d{3,4})");
                     Match resMatch = resolutionRegex.Match(e.Data);
@@ -678,6 +684,10 @@ namespace FfmpegMediaPlatform
         }
 
         protected abstract ProcessStartInfo GetProcessStartInfo();
+
+        // True when ffmpeg is told to scale its pictures to the chosen mode. What it says about the
+        // stream is then the sender's size, which isn't the size of the pictures it gives us.
+        protected virtual bool ScalesToMode { get { return false; } }
 
         protected virtual void Run()
         {

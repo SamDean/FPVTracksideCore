@@ -291,8 +291,10 @@ namespace RaceLib
 
         public IEnumerable<Race> GenerateRound(RoundPlan roundPlan)
         {
-            Stage roundStage = roundPlan.KeepStage ? roundPlan.Stage : null;
-            Round newRound = GetCreateRound(RaceManager.GetMaxRoundNumber(roundPlan.CallingRound.EventType) + 1, roundPlan.CallingRound.EventType, roundStage, roundPlan.CallingRound.Order);
+            // A round of another type starts something new.
+            bool sameType = roundPlan.EventType == roundPlan.CallingRound.EventType;
+            Stage roundStage = roundPlan.KeepStage && sameType ? roundPlan.Stage : null;
+            Round newRound = GetCreateRound(RaceManager.GetMaxRoundNumber(roundPlan.EventType) + 1, roundPlan.EventType, roundStage, roundPlan.CallingRound.Order);
 
             RoundFormat roundFormat = null;
 
@@ -696,13 +698,14 @@ namespace RaceLib
             return cloned;
         }
 
-        public IEnumerable<Race> CloneRound(Round round, Stage stage)
+        public IEnumerable<Race> CloneRound(Round round, Stage stage, EventTypes? type = null)
         {
+            EventTypes eventType = type ?? round.EventType;
             IEnumerable<Race> races = RaceManager.Races.Where(r => r.Round == round).OrderBy(r => r.RaceNumber);
 
-            int maxRound = RaceManager.GetMaxRoundNumber(round.EventType);
+            int maxRound = RaceManager.GetMaxRoundNumber(eventType);
 
-            Round newRound = GetCreateRound(maxRound + 1, round.EventType, stage, round.Order);
+            Round newRound = GetCreateRound(maxRound + 1, eventType, stage, round.Order);
 
             List<Race> newRaces = new List<Race>();
             foreach (Race race in races)

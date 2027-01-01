@@ -172,6 +172,7 @@ All paths are under `/api/v1`. **W** = changes data.
 | `POST /rounds/{id}/format` | W | Start one: `{"format": "DoubleElimination", "pilots": [top seed first…]}`. Its next rounds are made as results come in |
 | `GET /rounds/{id}/totals` | | Totals over the rounds. `?by=` Points, BestLaps, EventLaps, RaceTime, LapCount or PackCount |
 | `PUT /rounds/{id}/totals` | W | `{"by": "Points"}` chooses what the stage shows |
+| `PUT /races/{id}/results` | W | Set a race's whole result by hand, pilots in finishing order: `[{"pilot": "Wheelzfpv"}, {"pilot": "heepsy", "dnf": true}]` |
 | `PUT /races/{id}/pilots/{pilot}/result` | W | Set a result by hand: `{"position": 1}` or `{"dnf": true}` |
 
 ### Races

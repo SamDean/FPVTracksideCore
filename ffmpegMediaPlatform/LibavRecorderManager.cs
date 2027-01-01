@@ -45,6 +45,8 @@ namespace FfmpegMediaPlatform
         private System.Threading.SemaphoreSlim frameQueueSemaphore;
         private Task frameWritingTask;
         private CancellationTokenSource frameWritingCancellation;
+        // Frees an encoder whose last picture took too long. Nothing else may be recorded until it has.
+        private Task lateCleanup = Task.CompletedTask;
 
         // A second or so. When the PC can't keep up, pictures are left out rather than filling its memory.
         private const int MaxQueued = 30;
@@ -88,6 +90,12 @@ namespace FfmpegMediaPlatform
                 if (isRecording)
                 {
                     Tools.Logger.VideoLog.LogCall(this, "Recording already in progress, cannot start new recording");
+                    return false;
+                }
+
+                if (!lateCleanup.IsCompleted)
+                {
+                    Tools.Logger.VideoLog.Log(this, "The last recording is still finishing, cannot start new recording", outputPath, Tools.Logger.LogType.Error);
                     return false;
                 }
 
@@ -396,7 +404,7 @@ namespace FfmpegMediaPlatform
 
             lock (recordingLock)
             {
-                if (!isRecording || codecContext == null)
+                if (!isRecording || codecContext == null || rgbaData.Length != frameWidth * frameHeight * 4)
                 {
                     return false;
                 }
@@ -675,7 +683,7 @@ namespace FfmpegMediaPlatform
                 if (writerDone)
                     CleanupEncoder();
                 else
-                    _ = taskToWait.ContinueWith(t => CleanupEncoder(), TaskScheduler.Default);
+                    lateCleanup = taskToWait.ContinueWith(t => CleanupEncoder(), TaskScheduler.Default);
             }
         }
 

@@ -231,6 +231,10 @@ namespace UI
                     Timer = TimeSpan.FromSeconds(Config.SecondsDelayIfStatic);
                     break;
             }
+
+            // Or it would have no time left when it goes on, and start the race at once.
+            if (Paused)
+                pausedAt = Timer;
         }
 
         private void GenerateRound()

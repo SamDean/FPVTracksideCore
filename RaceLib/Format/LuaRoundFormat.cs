@@ -1015,7 +1015,10 @@ namespace RaceLib.Format
                 // Read optional target_laps
                 DynValue lapsDyn = raceTable.Get("target_laps");
                 if (lapsDyn.Type == DataType.Number)
+                {
                     race.TargetLaps = (int)lapsDyn.Number;
+                    race.OwnTargetLaps = true;
+                }
 
                 // Pilots are either in a "pilots" sub-table or in the array part of the race table
                 DynValue pilotsDyn = raceTable.Get("pilots");
@@ -1024,21 +1027,31 @@ namespace RaceLib.Format
                 Pilot[] existingPilots = race.Pilots;
                 List<Pilot> assignedPilots = new List<Pilot>();
 
-                // Never touch a race that has already finished.
-                if (race.Ended)
+                // Never touch a race that is being flown or has finished.
+                if (race.Started || race.Ended)
                 {
                     assignedPilots.AddRange(existingPilots);
                 }
                 else
                 {
+                    List<Pilot> wanted = new List<Pilot>();
                     for (int p = 1; p <= pilotList.Length; p++)
                     {
                         string pilotId = pilotList.Get(p).CastToString();
-                        if (pilotId == null || !pilotLookup.TryGetValue(pilotId, out Pilot pilot))
+                        if (pilotId != null && pilotLookup.TryGetValue(pilotId, out Pilot pilot))
                         {
-                            continue;
+                            wanted.Add(pilot);
                         }
+                    }
 
+                    // First, so their channels are free for the pilots who come in.
+                    foreach (Pilot leaving in existingPilots.Except(wanted))
+                    {
+                        race.RemovePilot(db, leaving);
+                    }
+
+                    foreach (Pilot pilot in wanted)
+                    {
                         // Pilot already in this race — preserve their existing channel assignment.
                         if (existingPilots.Contains(pilot))
                         {
@@ -1061,14 +1074,6 @@ namespace RaceLib.Format
                             race.SetPilot(db, channel, pilot);
                             assignedPilots.Add(pilot);
                         }
-                    }
-                }
-
-                foreach (Pilot toRemove in existingPilots)
-                {
-                    if (!assignedPilots.Contains(toRemove))
-                    {
-                        race.RemovePilot(db, toRemove);
                     }
                 }
             }

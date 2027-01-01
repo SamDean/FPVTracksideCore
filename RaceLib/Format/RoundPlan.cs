@@ -65,7 +65,7 @@ namespace RaceLib.Format
 
         public RoundPlan(EventManager eventManager, Round previousRound, Stage stage)
         {
-            EventType = eventManager.Event.EventType;
+            EventType = previousRound?.EventType ?? eventManager.Event.EventType;
             AutoNumberOfRaces = true;
             CallingRound = previousRound;
             Channels = eventManager.Channels;

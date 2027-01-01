@@ -696,7 +696,7 @@ namespace RaceLib
                                           .ToArray();
 
             currentRace.PrimaryTimingSystemLocation = EventManager.Event.PrimaryTimingSystemLocation;
-            currentRace.TargetLaps = EventManager.Event.Laps;
+            UseEventLaps(currentRace);
             currentRace.Start = DateTime.Now;
             currentRace.End = default(DateTime);
             currentRace.AutoAssignNumbers = false;
@@ -814,7 +814,7 @@ namespace RaceLib
         protected void CommitRaceStart(Race currentRace, DateTime startTime)
         {
             currentRace.PrimaryTimingSystemLocation = EventManager.Event.PrimaryTimingSystemLocation;
-            currentRace.TargetLaps = EventManager.Event.Laps;
+            UseEventLaps(currentRace);
             currentRace.Start = startTime;
             currentRace.End = default(DateTime);
             currentRace.TotalPausedTime = TimeSpan.Zero;
@@ -1001,7 +1001,7 @@ namespace RaceLib
             }
 
             currentRace.End = DateTime.Now;
-            currentRace.TargetLaps = EventManager.Event.Laps;
+            UseEventLaps(currentRace);
 
             using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
             {
@@ -1217,10 +1217,16 @@ namespace RaceLib
             return null;
         }
 
+        private void UseEventLaps(Race race)
+        {
+            if (!race.OwnTargetLaps)
+                race.TargetLaps = EventManager.Event.Laps;
+        }
+
         public void SetTargetLaps(int laps)
         {
             Race current = CurrentRace;
-            if (current != null)
+            if (current != null && !current.OwnTargetLaps)
             {
                 current.TargetLaps = laps;
                 using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
@@ -1663,6 +1669,8 @@ namespace RaceLib
             Channel c = currentRace.GetChannel(pilot);
             EventManager.RaceManager.AddLap(new Detection(TimingSystemType.Manual, 0, pilot, c, time, newLapNumber, true, 0));
             EventManager.RaceManager.RecalcuateLaps(pilot, currentRace);
+            // Splitting a lap makes the one after it shorter, and that can be the pilot's best.
+            EventManager.LapRecordManager.UpdatePilot(pilot);
         }
 
         public void AddManualLap(Pilot pilot, TimeSpan time)
@@ -1693,6 +1701,7 @@ namespace RaceLib
             Channel c = currentRace.GetChannel(pilot);
             EventManager.RaceManager.AddLap(new Detection(TimingSystemType.Manual, 0, pilot, c, dateTime, newLapNumber, true, 0));
             EventManager.RaceManager.RecalcuateLaps(pilot, currentRace);
+            EventManager.LapRecordManager.UpdatePilot(pilot);
         }
 
         public IEnumerable<Race> FindRaces(IEnumerable<Tuple<Pilot, Channel>> pcs)

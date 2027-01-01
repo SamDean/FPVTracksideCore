@@ -140,6 +140,7 @@ namespace Webb.Api
         [Doc("Race type.", Example = "TimeTrial")] public string EventType { get; set; }
         [Doc("Running order of the round in the event (the order FPVTrackside shows).")] public int Order { get; set; }
         [Doc("Stage name, if the round belongs to one.")] public string Stage { get; set; }
+        [Doc("The stage is a bracket or another format that makes its own rounds, rather than only adding them up.")] public bool MakesRounds { get; set; }
         [Doc("Number of races in the round.")] public int RaceCount { get; set; }
         [Doc("An external system's ID for the round (0 = none). Address the round as `ext:<id>`.")] public int ExternalId { get; set; }
     }
