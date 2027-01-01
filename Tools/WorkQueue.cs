@@ -113,10 +113,9 @@ namespace Tools
             lock (queue)
             {
                 queue.Enqueue(item);
+                MaxQueueLength++;
+                NeedWorkDone = true;
             }
-            MaxQueueLength++;
-
-            NeedWorkDone = true;
             mutex.Set();
             
             OnEnqueue?.Invoke();
@@ -170,6 +169,11 @@ namespace Tools
                 {
                     next = queue.Dequeue();
                 }
+                else
+                {
+                    NeedWorkDone = false;
+                    MaxQueueLength = 0;
+                }
             }
 
             if (next != null)
@@ -214,8 +218,6 @@ namespace Tools
             }
             else
             {
-                NeedWorkDone = false;
-                MaxQueueLength = 0;
                 doingOne = false;
                 return false;
             }

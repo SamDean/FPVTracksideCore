@@ -55,7 +55,7 @@ namespace ExternalData
                     return false;
 
                 string url = "ws://" + host + ":" + port;
-                Logger.OBS.LogCall(this, url, password);
+                Logger.OBS.LogCall(this, url);
 
                 connecting = true;
                 obsWebsocket.ConnectAsync(url, password);
@@ -64,6 +64,7 @@ namespace ExternalData
             }
             catch (Exception e)
             {
+                connecting = false;
                 Logger.OBS.LogException(this, e);
                 return false;
             }
@@ -100,6 +101,16 @@ namespace ExternalData
                 Logger.OBS.LogException(this, e);
                 return false;
             }
+        }
+
+        // OBS may have been started, or restarted, after this was.
+        private bool Ready()
+        {
+            if (!Connected)
+            {
+                ConnectWait();
+            }
+            return Connected && obsWebsocket != null;
         }
 
         private void OnConnected(object sender, EventArgs e)
@@ -227,13 +238,7 @@ namespace ExternalData
         {
             workQueue?.Enqueue(() =>
             {
-                if (!Connected || obsWebsocket == null)
-                {
-                    Connect();
-                    ConnectWait();
-                }
-
-                if (!Connected || obsWebsocket == null)
+                if (!Ready())
                 {
                     return;
                 }
@@ -256,7 +261,7 @@ namespace ExternalData
         {
             workQueue?.Enqueue(() =>
             {
-                if (!Connected || obsWebsocket == null)
+                if (!Ready())
                 {
                     return;
                 }
@@ -279,7 +284,7 @@ namespace ExternalData
         {
             workQueue?.Enqueue(() =>
             {
-                if (!Connected || obsWebsocket == null)
+                if (!Ready())
                 {
                     return;
                 }
@@ -302,7 +307,7 @@ namespace ExternalData
         {
             workQueue?.Enqueue(() =>
             {
-                if (!Connected || obsWebsocket == null)
+                if (!Ready())
                 {
                     return;
                 }

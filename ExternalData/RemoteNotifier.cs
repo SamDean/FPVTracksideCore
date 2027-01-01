@@ -69,7 +69,17 @@ namespace ExternalData
                 serialPort.WriteTimeout = 12000;
 
                 serialPort.PortName = comportname;
-                serialPort.Open();
+                try
+                {
+                    serialPort.Open();
+                }
+                catch (Exception e)
+                {
+                    // Another program has the port. The event must still open.
+                    Logger.HTTP.LogException(this, e);
+                    serialPort.Dispose();
+                    serialPort = null;
+                }
             }
             else
             {
@@ -95,6 +105,7 @@ namespace ExternalData
             eventManager.RaceManager.OnPilotAdded -= OnPilotsChanged;
             eventManager.RaceManager.OnPilotRemoved -= OnPilotsChanged;
             eventManager.RaceManager.OnRaceTimesUp -= OnRaceTimesUp;
+            eventManager.RaceManager.OnChannelCrashedOut -= RaceManager_OnChannelCrashedOut;
             eventManager.GameManager.OnCapture -= GameManager_OnCapture;
 
             lock (pilotChangeLock)
@@ -242,7 +253,7 @@ namespace ExternalData
         {
             if (!string.IsNullOrEmpty(URL))
             {
-                workQueue.Enqueue(() =>
+                workQueue?.Enqueue(() =>
                 {
                     try
                     {
@@ -271,7 +282,7 @@ namespace ExternalData
 
             if (serialPort != null)
             {
-                workQueue.Enqueue(() =>
+                workQueue?.Enqueue(() =>
                 {
                     try
                     {
@@ -452,7 +463,7 @@ namespace ExternalData
         public CaptureDetails(int timingSystemIndex, Color color, string url)
         {
             URL = url;
-            TimingSystemIndex = TimingSystemIndex;
+            TimingSystemIndex = timingSystemIndex;
             ChannelColorR = color.R;
             ChannelColorG = color.G;
             ChannelColorB = color.B;
