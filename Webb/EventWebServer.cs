@@ -49,6 +49,18 @@ namespace Webb
 
         private bool localOnly;
 
+        // Set before starting. When true, other devices can't connect at all.
+        public bool ThisMachineOnly { get; set; }
+
+        // Other devices can connect: allowed, and the operating system agreed.
+        public bool OnNetwork { get { return Listening && !localOnly; } }
+
+        // Opens the port again after ThisMachineOnly changes. The listener thread does the rest.
+        public void Relisten()
+        {
+            listener?.Abort();
+        }
+
         private string eventStorageLocation;
 
         public ToolColor[] ChannelColors { get; private set; }
@@ -215,6 +227,16 @@ namespace Webb
         private HttpListener CreateListener()
         {
             HttpListener listener;
+            localOnly = ThisMachineOnly;
+            if (ThisMachineOnly)
+            {
+                listener = new HttpListener();
+                listener.Prefixes.Add(Url);
+                listener.Start();
+                Logger.HTTP.Log(this, "Listening on " + listener.Prefixes.FirstOrDefault());
+                return listener;
+            }
+
             try
             {
                 // Try open all interfaces first
@@ -247,7 +269,9 @@ namespace Webb
                 response.AddHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE");
                 response.AddHeader("Access-Control-Max-Age", "1728000");
             }
-            response.AppendHeader("Access-Control-Allow-Origin", "*");
+            // Other sites may read public results, but only once the server has been opened to the network.
+            if (!ThisMachineOnly)
+                response.AppendHeader("Access-Control-Allow-Origin", "*");
 
             byte[] buffer = Response(context);
             // Get a response stream and write the response to it.

@@ -724,16 +724,12 @@ namespace UI.Nodes
         {
             if (eventWebServer != null)
             {
-                if (ApplicationProfileSettings.Instance.HTTPServer == false)
-                {
-                    ApplicationProfileSettings.Instance.HTTPServer = true;
-                }
-
+                // Already running for the arena: opening a page on this PC doesn't need the network.
                 if (!eventWebServer.Running)
                 {
+                    ApplicationProfileSettings.Instance.HTTPServer = true;
                     eventWebServer.Start();
                 }
-
             }
             return eventWebServer != null;
         }

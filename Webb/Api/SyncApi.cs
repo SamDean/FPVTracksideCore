@@ -138,7 +138,7 @@ namespace Webb.Api
                 Rounds = Rounds().Select(ToDto).ToList(),
                 Races = races.Select(x => laps ? ToDto(x) : Fill(new RaceDto(), x)).ToList(),
                 CurrentRaceId = RaceManager.CurrentRace?.ID,
-                RaceControl = RaceControlState(),
+                RaceControl = RaceControlState(r),
             };
         }
 

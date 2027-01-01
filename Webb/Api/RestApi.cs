@@ -344,20 +344,21 @@ namespace Webb.Api
             Get("races/{raceId}/results", "Results", "Get a race's results", typeof(ResultDto), r => Results(RaceRef(r)), array: true);
 
             // Race control
-            Get("race-control", "Race control", "What the race director's screen is doing", typeof(RaceControlDto), r => RaceControlState());
+            Get("race-control", "Race control", "What the race director's screen is doing", typeof(RaceControlDto), r => RaceControlState(r));
             Write("PUT", "race-control/current", "Race control", "Select a race", typeof(CurrentRaceRequest), typeof(RaceControlDto), SetCurrentRace,
                 "Refused (409) while the selected race is running.");
-            Write("POST", "race-control/next", "Race control", "Select the next race", null, typeof(RaceControlDto), r => Step(true));
-            Write("POST", "race-control/previous", "Race control", "Select the previous race", null, typeof(RaceControlDto), r => Step(false));
+            Write("POST", "race-control/next", "Race control", "Select the next race", null, typeof(RaceControlDto), r => Step(r, true));
+            Write("POST", "race-control/previous", "Race control", "Select the previous race", null, typeof(RaceControlDto), r => Step(r, false));
             Write("POST", "race-control/start", "Race control", "Start the selected race", typeof(StartRaceRequest), typeof(RaceControlDto), StartRace,
                 "Same as pressing Start: runs the start countdown and sounds. `videoCheck: true` goes through the video-check scene first when that is switched on in settings, as the Start button does. Needs \"Race control over HTTP\" switched on in FPVTrackside's settings (403 race_control_disabled otherwise).");
             Write("POST", "race-control/stop", "Race control", "End the running race", null, typeof(RaceControlDto), StopRace,
                 "Same as pressing Stop: ends the race (or cancels a start countdown) and stops the video recording.");
-            Write("POST", "race-control/cancel", "Race control", "Cancel a start countdown", null, typeof(RaceControlDto), r => RaceAction(() => RaceManager.CancelRaceStart(false), "no start is counting down"));
+            Write("POST", "race-control/cancel", "Race control", "Cancel a start countdown", null, typeof(RaceControlDto), r => RaceAction(r, () => RaceManager.CancelRaceStart(false), "no start is counting down"));
 
             RegisterStages();
             RegisterSync();
             RegisterTraining();
+            RegisterNetwork();
             RegisterApp();
             RegisterAccess();
 
@@ -378,7 +379,7 @@ namespace Webb.Api
             {
                 if (adminOnly.Contains(route.Method + " " + route.Template))
                     route.Role = ApiRole.Admin;
-                if (route.Tag == "Access" || withoutEvent.Contains(route.Method + " " + route.Template))
+                if (route.Tag == "Access" || route.Tag == "Network" || withoutEvent.Contains(route.Method + " " + route.Template))
                     route.NeedsEvent = false;
             }
 
@@ -614,7 +615,7 @@ namespace Webb.Api
                 Role = ApiAuth.RoleKey(r.Caller.Role),
                 SignedInAs = r.Caller.Name,
                 SignedInVia = r.Caller.Via,
-                RaceControlEnabled = raceControl != null,
+                RaceControlEnabled = MayControlRaces(r),
                 Docs = "/" + Prefix + "/docs",
                 OpenApi = "/" + Prefix + "/openapi.json",
             };
@@ -1103,7 +1104,7 @@ namespace Webb.Api
             return new LapCorrectionResultDto { Ok = true, Error = "", Invalidated = invalidate.Count, Added = after - before, Laps = Laps(race, pilot) };
         }
 
-        private RaceControlDto RaceControlState()
+        private RaceControlDto RaceControlState(ApiRequest r)
         {
             Race current = RaceManager.CurrentRace;
             string state = "none";
@@ -1120,22 +1121,30 @@ namespace Webb.Api
             {
                 State = state,
                 CanStart = state == "ready" && RaceManager.CanRunRace,
-                RaceControlEnabled = raceControl != null,
+                RaceControlEnabled = MayControlRaces(r),
                 ElapsedSeconds = state == "running" ? Math.Round(RaceManager.ElapsedTime.TotalSeconds, 3) : 0,
                 CurrentRace = current != null ? ToSummary(current) : null,
                 NextRace = next != null ? ToSummary(next) : null,
             };
         }
 
-        private void RequireRaceControl()
+        // When false, only FPVTrackside's own machine may run races through the API, whoever is signed in elsewhere.
+        public bool RemoteRaceControl { get; set; } = true;
+
+        private bool MayControlRaces(ApiRequest r)
         {
-            if (raceControl == null)
+            return raceControl != null && (RemoteRaceControl || ApiAuth.IsTrustedLocal(r.Context));
+        }
+
+        private void RequireRaceControl(ApiRequest r)
+        {
+            if (!MayControlRaces(r))
                 throw new ApiException(403, "race_control_disabled", "race control over HTTP is switched off in FPVTrackside's settings");
         }
 
         private object SetCurrentRace(ApiRequest r)
         {
-            RequireRaceControl();
+            RequireRaceControl(r);
             CurrentRaceRequest body = r.BodyAs<CurrentRaceRequest>();
             Race current = RaceManager.CurrentRace;
             if (current != null && (current.Running || RaceManager.PreRaceStartDelay))
@@ -1144,7 +1153,7 @@ namespace Webb.Api
             if (!body.RaceId.HasValue)
             {
                 RaceManager.ClearRace();
-                return RaceControlState();
+                return RaceControlState(r);
             }
 
             Race race = RaceManager.GetRaceByRaceId(body.RaceId.Value);
@@ -1153,12 +1162,12 @@ namespace Webb.Api
             if (!RaceManager.SetRace(race))
                 throw ApiException.Conflict("FPVTrackside refused to select the race");
             Log("race selected " + race.RaceName);
-            return RaceControlState();
+            return RaceControlState(r);
         }
 
-        private object Step(bool forward)
+        private object Step(ApiRequest r, bool forward)
         {
-            RequireRaceControl();
+            RequireRaceControl(r);
             Race current = RaceManager.CurrentRace;
             if (current != null && (current.Running || RaceManager.PreRaceStartDelay))
                 throw ApiException.Conflict("the selected race is running");
@@ -1167,12 +1176,12 @@ namespace Webb.Api
             if (target == null)
                 throw ApiException.Conflict(forward ? "there is no next race" : "there is no previous race");
             RaceManager.SetRace(target);
-            return RaceControlState();
+            return RaceControlState(r);
         }
 
         private object StartRace(ApiRequest r)
         {
-            RequireRaceControl();
+            RequireRaceControl(r);
             Race current = RaceManager.CurrentRace;
             if (current == null)
                 throw ApiException.Conflict("no race is selected");
@@ -1185,27 +1194,27 @@ namespace Webb.Api
             else if (!raceControl.StartRace())
                 throw ApiException.Conflict("FPVTrackside refused to start the race");
             Log("race started " + current.RaceName);
-            return RaceControlState();
+            return RaceControlState(r);
         }
 
         private object StopRace(ApiRequest r)
         {
-            RequireRaceControl();
+            RequireRaceControl(r);
             if (app == null)
-                return RaceAction(() => RaceManager.EndRace(), "no race is running");
+                return RaceAction(r, () => RaceManager.EndRace(), "no race is running");
             if (!RaceManager.RaceRunning && !RaceManager.PreRaceStartDelay)
                 throw ApiException.Conflict("no race is running");
             app.StopRace();
             Log("race stopped");
-            return RaceControlState();
+            return RaceControlState(r);
         }
 
-        private object RaceAction(Func<bool> action, string refused)
+        private object RaceAction(ApiRequest r, Func<bool> action, string refused)
         {
-            RequireRaceControl();
+            RequireRaceControl(r);
             if (!action())
                 throw ApiException.Conflict(refused);
-            return RaceControlState();
+            return RaceControlState(r);
         }
 
         private void Log(string what)

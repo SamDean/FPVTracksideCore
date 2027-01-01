@@ -99,7 +99,7 @@ namespace Webb.Api
                 if (cmd == null)
                     throw ApiException.NotFound("command '" + name + "'");
                 if (cmd.RaceControl)
-                    RequireRaceControl();
+                    RequireRaceControl(r);
                 cmd.Run();
                 Log("command " + cmd.Name);
                 return AppState();
@@ -131,30 +131,30 @@ namespace Webb.Api
             const string rc = "Race control";
             Write("POST", "race-control/clear", rc, "Clear the race (the Clear button)", null, typeof(RaceControlDto), r =>
             {
-                RequireRaceControl();
+                RequireRaceControl(r);
                 App.ClearRace();
-                return RaceControlState();
+                return RaceControlState(r);
             });
             Write("POST", "race-control/resume", rc, "Resume the selected finished race", null, typeof(RaceControlDto), r =>
             {
-                RequireRaceControl();
+                RequireRaceControl(r);
                 Race current = RaceManager.CurrentRace;
                 if (current == null || !current.Ended)
                     throw ApiException.Conflict("the selected race hasn't finished");
                 App.ResumeRace();
-                return RaceControlState();
+                return RaceControlState(r);
             }, "Picks the race up where it ended, as the Resume button does.");
             Write("POST", "race-control/emergency-stop", rc, "Emergency stop", null, typeof(RaceControlDto), r =>
             {
-                RequireRaceControl();
+                RequireRaceControl(r);
                 App.EmergencyStop();
-                return RaceControlState();
+                return RaceControlState(r);
             }, "Ends the race and plays the emergency-stop sound.");
             Write("POST", "race-control/start-stop-next", rc, "The start/stop/next shortcut", null, typeof(RaceControlDto), r =>
             {
-                RequireRaceControl();
+                RequireRaceControl(r);
                 StartStopNext();
-                return RaceControlState();
+                return RaceControlState(r);
             }, "Whatever the space-bar shortcut would do now: start, stop, or go to the next race from the results. Shows the Live tab first.");
 
             // Sound

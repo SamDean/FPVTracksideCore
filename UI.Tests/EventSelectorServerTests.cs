@@ -139,6 +139,62 @@ namespace UI.Tests
             Assert.Equal(ev.ID, await opener.Opened.Task.WaitAsync(TimeSpan.FromSeconds(10)));
         }
 
+        private sealed class FakeSharing : Webb.Api.INetworkSharing
+        {
+            public bool? Asked;
+            public bool Shared { get; set; }
+            public bool Asking => false;
+            public string Problem => null;
+            public int Port => 8080;
+            public void Share(bool on) { Asked = on; }
+        }
+
+        [Fact]
+        public async Task OnlyThisMachineConnectsUntilShared()
+        {
+            using var server = new EventWebServer(Path.Combine(data.FullName, "events"), null, new Opener()) { ThisMachineOnly = true };
+            var sharing = new FakeSharing();
+            server.RestApi.Sharing = sharing;
+            server.Url = "http://localhost:" + FreePort() + "/";
+            Assert.True(server.Start());
+            using var http = new HttpClient { BaseAddress = new Uri(server.Url), Timeout = TimeSpan.FromSeconds(10) };
+            for (int i = 0; !server.Listening && i < 50; i++)
+                await Task.Delay(100);
+
+            Assert.False(server.OnNetwork);
+            using (var info = await http.GetAsync("api/v1"))
+                Assert.False(info.Headers.Contains("Access-Control-Allow-Origin"));
+            Assert.Empty((JArray)JObject.Parse(await http.GetStringAsync("api/v1/network"))["addresses"]);
+
+            using (var evil = new HttpRequestMessage(HttpMethod.Put, "api/v1/network") { Content = new StringContent("{\"shared\":true}") })
+            {
+                evil.Headers.Add("Origin", "http://evil.example");
+                using var refused = await http.SendAsync(evil);
+                Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+                Assert.Null(sharing.Asked);
+            }
+            using (var ours = await http.PutAsync("api/v1/network", new StringContent("{\"shared\":true}")))
+                Assert.Equal(HttpStatusCode.OK, ours.StatusCode);
+            Assert.True(sharing.Asked);
+
+            // Opening the port again leaves the server answering.
+            server.Relisten();
+            await Task.Delay(300);
+            for (int i = 0; !server.Listening && i < 80; i++)
+                await Task.Delay(100);
+            using (var again = await http.GetAsync("api/v1"))
+                Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+        }
+
+        [Fact]
+        public void WindowsIsAskedOnlyForThisPortAndTheVideoServer()
+        {
+            string commands = NetworkSharing.WindowsCommands(8080, @"C:\Race Night\mediamtx.exe");
+            Assert.Contains("url=http://+:8080/ sddl=", commands);
+            Assert.Contains("program=\"C:\\Race Night\\mediamtx.exe\" remoteip=localsubnet", commands);
+            Assert.All(commands.Split(" & ").Where(c => c.Contains("firewall add")), c => Assert.Contains("remoteip=localsubnet", c));
+        }
+
         [Fact]
         public async Task OtherWebsitesCannotFrameThePagesThatChangeThings()
         {

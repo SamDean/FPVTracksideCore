@@ -273,6 +273,14 @@ The response lists every pilot, round and race with its FPVTrackside `id` and wh
 
 To pull results back, read `GET /meeting` (or `GET /races?state=finished`) and match races by `externalId`.
 
+### Network
+| | | |
+|---|---|---|
+| `GET /network` | | Whether other devices can connect (`shared`), and the addresses to open on them |
+| `PUT /network` | W | `{"shared": true}` lets other devices connect, and people who are signed in run races from them. Only from the FPVTrackside machine. The first time, Windows asks for permission there: `asking` is true until someone answers |
+
+Until it is shared, only the FPVTrackside machine can connect.
+
 ### Training
 | | | |
 |---|---|---|

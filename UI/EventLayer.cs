@@ -299,12 +299,13 @@ namespace UI
             };
 
             IRaceControl raceControl = null;
-            if (ApplicationProfileSettings.Instance.AllowsWebRaceControl)
+            if (ApplicationProfileSettings.Instance.HTTPServerRaceControl || ApplicationProfileSettings.Instance.OpenArena)
             {
                 raceControl = this;
             }
 
             eventWebServer = new EventWebServer(EventManager, SoundManager, raceControl, Theme.Current.ChannelColors, ApplicationProfileSettings.Instance.EventStorageDirectory.FullName, a => PlatformTools.Invoke(a), new EventLayerAppControl(this));
+            NetworkSharing.Attach(eventWebServer);
 
             if (eventWebServer.RestApi?.Stages != null)
             {

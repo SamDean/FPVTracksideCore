@@ -145,12 +145,9 @@ namespace UI
         [NeedsRestart]
         public bool OpenArena { get; set; }
 
-        // The arena works through the web server, and runs races through it.
+        // The arena works through the web server. Without HTTPServer, only this PC can connect to it.
         [Browsable(false)]
         public bool NeedsWebServer { get { return HTTPServer || OpenArena; } }
-
-        [Browsable(false)]
-        public bool AllowsWebRaceControl { get { return HTTPServerRaceControl || OpenArena; } }
 
         [Category("Web")]
         [DisplayName("Auto start Web & API Server")]
