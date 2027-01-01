@@ -111,8 +111,9 @@ namespace UI.Tests
             Assert.Equal("new", ((Gate)saved[1]).Password);
 
             revision = (string)JObject.Parse(await http.GetStringAsync("gates"))["revision"];
-            foreach (string file in new[] { @"\\\\elsewhere\\share\\a.wav", "//elsewhere/share/a.wav", @"\\\\?\\C:\\a.wav" })
-                Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"key\":0,\"values\":{\"filename\":\"" + file + "\"}}]")).Item1);
+            foreach (string file in new[] { @"\\\\elsewhere\\share\\a.wav", "//elsewhere/share/a.wav", "/\\\\elsewhere/share", @"\\??\\UNC\\elsewhere\\a.wav", " //elsewhere/a", @"\\\\?\\C:\\a.wav" })
+                foreach (string field in new[] { "filename", "name" })
+                    Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"key\":0,\"values\":{\"" + field + "\":\"" + file + "\"}}]")).Item1);
         }
     }
 }

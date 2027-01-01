@@ -38,11 +38,11 @@ namespace Webb.Api
         }
 
         // Opening a file on another machine signs in to it with this PC's account.
-        private static bool IsNetworkFile(PropertyInfo p, object value)
+        // Any text setting may end up as a path, whatever it's called, and no other text starts like this.
+        private static bool IsNetworkPath(object value)
         {
-            string n = p.Name.ToLowerInvariant();
             string path = (value as string)?.Trim().Replace('/', '\\');
-            return path != null && (n.Contains("file") || n.Contains("path")) && path.StartsWith(@"\\");
+            return path != null && (path.StartsWith(@"\\") || path.StartsWith(@"\??\"));
         }
 
         private static bool IsReadOnly(PropertyInfo p)
@@ -129,8 +129,8 @@ namespace Webb.Api
 
             foreach (var kv in sets)
             {
-                if (IsNetworkFile(kv.Key, kv.Value) && !Equals(kv.Value, kv.Key.GetValue(o)))
-                    throw ApiException.BadRequest("'" + Camel(kv.Key.Name) + "' can't be on another machine; copy the file to this one");
+                if (IsNetworkPath(kv.Value) && !Equals(kv.Value, kv.Key.GetValue(o)))
+                    throw ApiException.BadRequest("'" + Camel(kv.Key.Name) + "' can't be on another machine when set from here; use this machine, or set it in the FPVTrackside window");
             }
             // Otherwise whoever changes the address could have the saved password sent to them.
             bool moved = sets.Any(kv => IsDestination(kv.Key) && !Equals(kv.Value, kv.Key.GetValue(o)));
