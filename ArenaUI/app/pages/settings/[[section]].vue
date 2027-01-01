@@ -283,6 +283,7 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
                   <ColumnList v-else-if="list.name === 'export-columns'" :list="list" />
                   <CameraSetup v-else-if="list.name === 'cameras'" :list="list" :network="network" />
                   <SettingsList v-else :list="list" />
+                  <TimerSignal v-if="list.name === 'timing' && data.timing?.items.length" />
                 </template>
               </template>
               <CommandList v-if="section.panel === 'desktop'" :commands="sharedCommands" />

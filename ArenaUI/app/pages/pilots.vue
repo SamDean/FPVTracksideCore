@@ -13,7 +13,7 @@ const FLOOR_LAPS = 40
 const route = useRoute()
 const router = useRouter()
 const { connection, event, canControl } = useFeed()
-const { story, problem } = useMeeting()
+const { story, problem, refresh } = useMeeting()
 const arena = useArenaFits(() => 0)
 const { photoOf } = usePilots()
 const hasPhoto = (pilot: PilotStory): boolean => !!photoOf(pilot.id)
@@ -55,7 +55,7 @@ const cards = computed<Card[]>(() => {
   if (!pilots.value.length) {
     const place = slot()
     placePanel(place, 0, 1)
-    return [{ id: 'words', color: '#2a6475', picks: false, slot: place, detail: 2, ...wordScreen(event.value?.name ?? '', 'No pilots yet', 'Add them in FPVTrackside') }]
+    return [{ id: 'words', color: '#2a6475', picks: false, slot: place, detail: 2, ...wordScreen(event.value?.name ?? '', 'No pilots yet', canControl.value ? 'Add them with the button at the top' : 'They go up here once they are added') }]
   }
   const main = picked.value
   if (!main) {
@@ -149,6 +149,7 @@ const plainFlights = computed(() => {
 <template>
   <ArenaPage :arena="arena">
     <template #actions>
+      <PilotTools v-if="story && !picked" :count="pilots.length" @changed="refresh" />
       <UButton v-if="picked" ref="back" size="xl" color="neutral" variant="subtle" @click="open(null)">
         All pilots
       </UButton>
@@ -263,7 +264,7 @@ const plainFlights = computed(() => {
           Pilots
         </h1>
         <p v-if="!found.length" class="text-xl text-toned">
-          {{ pilots.length ? 'No pilot matches' : 'No pilots yet. Add them in FPVTrackside.' }}
+          {{ pilots.length ? 'No pilot matches' : canControl ? 'No pilots yet. Add them with the button at the top.' : 'No pilots yet' }}
         </p>
         <ul class="grid grid-cols-2 gap-2">
           <li v-for="pilot in found" :key="pilot.id">

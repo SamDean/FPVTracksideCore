@@ -128,7 +128,7 @@ export const GROUPS: Group[] = [
         id: 'timers',
         name: 'Timers',
         text: 'The timers and split gates FPVTrackside listens to. Those that time the start and finish count laps, and share the channels between them.',
-        words: 'timing system gate lap counter hardware connect',
+        words: 'timing system gate lap counter hardware connect signal strength sensitivity rssi',
         list: 'timing',
         related: ['laps', 'channels'],
         options: [
@@ -239,7 +239,7 @@ export const GROUPS: Group[] = [
         name: 'Recordings and lost video',
         text: 'How many races to keep, and what happens when a pilot\'s picture goes.',
         options: [
-          o('application.videosToKeep', 'Race recordings to keep', 'The oldest are deleted once there are more than this.', { unit: 'recordings', words: 'replay disk space' }),
+          o('application.videosToKeep', 'Races to keep recordings of', 'The oldest are deleted once there are more than this, and sooner when the disk is filling up.', { unit: 'races', words: 'replay disk space' }),
           o('application.videoStaticDetector', 'Notice when a picture turns to static', 'Hides the view of a pilot who has crashed or landed.', { words: 'crash out snow' }),
           o('application.startDelaySeconds', 'Wait after the start before looking for static', 'Gives pilots time to take off. This is not the race start delay.', { unit: 'seconds', see: 'event.maxStartDelay', words: 'crash' }),
         ],

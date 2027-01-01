@@ -109,6 +109,7 @@ const plainRows = computed(() => (picked.value?.view.pilots ?? []).map(pilot => 
           {{ label }}
         </UButton>
       </nav>
+      <VideoChapters :races="inOrder" />
     </template>
 
     <div v-if="view !== 'best' && picked" class="beside-left" :class="{ 'above-table': view === 'laps' }">
@@ -119,7 +120,7 @@ const plainRows = computed(() => (picked.value?.view.pilots ?? []).map(pilot => 
       <p v-if="picked.view.fastest" class="text-toned">
         Fastest lap <b class="text-white"><span aria-hidden="true">◆ </span>{{ formatLap(picked.view.fastest.ms) }}</b> {{ picked.view.fastest.name }}
       </p>
-      <div class="replay mt-[1.2em] flex flex-wrap gap-2">
+      <div class="replay mt-[1.2em] flex w-fit gap-2">
         <UButton v-if="picked.flown" size="xl" color="primary" :to="`/replay/${picked.race.id}`">
           Watch the replay
         </UButton>

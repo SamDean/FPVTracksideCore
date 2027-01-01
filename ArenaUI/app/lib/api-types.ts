@@ -210,6 +210,12 @@ export interface RaceControl {
   nextRace: RaceSummary | null
 }
 
+/** GET timer?signal=true. `strength` is 0 to 1 of what the timer can show. */
+export interface TimerSignals {
+  connected: boolean
+  signal: { frequency: number, channel: string | null, strength: number, passing: boolean }[] | null
+}
+
 export interface ChannelVideo {
   channelId: string
   /** Shared by channels on the same camera. Null until the camera streams. */

@@ -1,7 +1,7 @@
 export default defineAppConfig({
   ui: {
     colors: { primary: 'coral', neutral: 'night' },
-    modal: { slots: { title: 'text-2xl', description: 'text-lg leading-snug' } },
+    modal: { slots: { body: 'relative', title: 'text-2xl', description: 'text-lg leading-snug' } },
     toast: { slots: { title: 'text-lg', description: 'text-lg leading-snug' } },
     formField: { slots: { label: 'text-lg', error: 'text-lg' } },
     switch: { slots: { base: 'ring ring-night-400' } },
