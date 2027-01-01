@@ -7,7 +7,7 @@
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "typecheck": "nuxt typecheck",
-    "test": "node --test scripts/race-state.test.ts scripts/arena-layout.test.ts scripts/meeting.test.ts scripts/training.test.ts scripts/settings.test.ts scripts/qr.test.ts scripts/cameras.test.ts",
+    "test": "node --test scripts/race-state.test.ts scripts/arena-layout.test.ts scripts/meeting.test.ts scripts/training.test.ts scripts/settings.test.ts scripts/qr.test.ts scripts/cameras.test.ts scripts/picture.test.ts",
     "postinstall": "nuxt prepare"
   },
   "dependencies": {

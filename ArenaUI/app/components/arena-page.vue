@@ -11,7 +11,7 @@ const route = useRoute()
       <p v-if="connection === 'offline'" role="status" class="text-lg text-coral-400">
         FPVTrackside isn't answering
       </p>
-      <UButton v-if="connection === 'no-event' && !['/', '/event'].includes(route.path)" size="xl" to="/event">
+      <UButton v-if="connection === 'no-event' && !['/', '/event', '/training'].includes(route.path)" size="xl" to="/event">
         Open an event
       </UButton>
       <slot name="actions" />

@@ -6,7 +6,7 @@ import { fieldsOf, type ListInfo, type ListItem, type ListType, type Option, typ
 // A list of things with their own settings, such as timers. A new one is filled in before it is saved.
 const props = defineProps<{ list: ListInfo }>()
 const { data, app, marks, held, formOf, change, addItem, removeItem, moveItem } = useSettings()
-const { quietly, racing } = useFeed()
+const { quietly, racing, locked: why } = useFeed()
 const route = useRoute()
 const router = useRouter()
 
@@ -137,7 +137,7 @@ const edit = (form: Form, option: Option, value: unknown): void => void change(f
         </UButton>
       </div>
       <p v-if="locked" class="mt-2 text-toned">
-        This can't be changed while a race is being flown.
+        {{ why }}
       </p>
     </section>
   </div>

@@ -7,7 +7,8 @@ import { type Card, POSES, type Show } from '~/lib/arena-show'
 // Every event as a screen, newest first. What people see first when FPVTrackside opens.
 const ROW = 6
 
-const { isAdmin, racing } = useFeed()
+const { isAdmin, racing, inTraining } = useFeed()
+const stuck = computed(() => racing.value && !inTraining.value)
 const { busy, run } = useCommand()
 const { data, error, refresh, open, create } = useEvents()
 const arena = useArenaFits(() => 0)
@@ -76,7 +77,7 @@ useArena(() => arena.value ? { show: show.value } : null)
   <ArenaPage :arena="arena">
     <div class="beside-left">
       <EventChoice :event="picked" :words="words" :busy="busy" @open="start">
-        <NewEvent v-if="isAdmin && !racing" :create="make" />
+        <NewEvent v-if="isAdmin && !stuck" :create="make" />
       </EventChoice>
     </div>
     <div class="beside-right">
@@ -86,7 +87,7 @@ useArena(() => arena.value ? { show: show.value } : null)
     <template #plain>
       <div class="space-y-5">
         <EventChoice :event="picked" :words="words" :busy="busy" @open="start">
-          <NewEvent v-if="isAdmin && !racing" :create="make" />
+          <NewEvent v-if="isAdmin && !stuck" :create="make" />
         </EventChoice>
         <EventList v-model="search" :events="shown" :picked="picked?.id" @pick="chosen = $event" />
       </div>

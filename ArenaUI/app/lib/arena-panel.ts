@@ -90,18 +90,19 @@ export class Panel {
     for (const strip of this.strips) strip.visible = true
     for (const video of this.videos) video.visible = !!feed
     this.dimmer.visible = !!feed && pilot.out
+    const board = boardFor(pilot, now)
     if (feed) {
       this.photo.show(null, null)
       this.frameVideo(feed, textureOf(feed))
     }
     else {
-      const board = boardFor(pilot, now)
       if (board.kind === 'waiting') board.title = waiting
       const frame = photo && boardPhoto(pilot, board)
       this.photo.show(photo, frame)
       drawBoard(this.board, pilot, board, this.size, frame)
     }
-    drawStrip(this.strip, pilot, this.size, !!feed || this.size !== 'small')
+    // In training the lap that just landed is the news, and a picture leaves only the strip to tell it.
+    drawStrip(this.strip, pilot, this.size, !!feed || this.size !== 'small', feed && pilot.packMs !== undefined ? board.kind : null)
   }
 
   /** Fills the whole screen with one drawing, in place of a pilot's live board. Returns whether it had to be drawn. */
@@ -121,6 +122,11 @@ export class Panel {
     this.group.rotation.y = this.slot.turn
     this.group.scale.setScalar(this.slot.scale)
     this.fresh = this.arrives = false
+  }
+
+  /** Is in its place at the next frame, without flying there. */
+  cut(): void {
+    this.fresh = true
   }
 
   leave(): void {

@@ -2,6 +2,7 @@ import type { ComputedRef, Ref, ShallowRef } from 'vue'
 import type { ApiInfo, Detection, EventInfo, Race, RaceControl } from '~/lib/api-types'
 import { api, ApiError, setToken } from '~/lib/api'
 import { buildRaceView, type RaceView } from '~/lib/race-state'
+import { TRAINING_ID } from '~/lib/training'
 
 export type Connection = 'connecting' | 'online' | 'no-event' | 'offline'
 
@@ -18,6 +19,12 @@ export interface Feed {
   isAdmin: ComputedRef<boolean>
   /** A race is being flown or counted down, when much of FPVTrackside can't be changed. */
   racing: ComputedRef<boolean>
+  /** Training is open instead of an event. Underneath it is one endless race, which nobody should notice. */
+  inTraining: ComputedRef<boolean>
+  /** Why what is locked while racing can't be changed now. */
+  locked: ComputedRef<string | null>
+  /** Goes up each time FPVTrackside says something changed. */
+  heard: Readonly<Ref<number>>
   /** What FPVTrackside is doing while it can't answer, when that was asked for here. */
   away: Readonly<Ref<string | null>>
   /** Sends something that makes FPVTrackside leave for a few seconds, and waits until it is `back`. */
@@ -59,6 +66,9 @@ let wake: (() => void) | null = null
 let changes: EventSource | null = null
 /** Something changed during a read, which may have been too early to see it. */
 let again = false
+const heard = ref(0)
+let crossingsAt = 0
+let currentText = ''
 const away = ref<string | null>(null)
 const quiet = ref(0)
 let eventText = ''
@@ -71,6 +81,8 @@ export const onReload: (() => void)[] = []
 export const isSilent = (): boolean => quiet.value > 0 || away.value !== null
 
 const EVENT_MS = 5000
+/** How often to read a training race that nothing was heard about. It holds the whole day, so not every second. */
+const QUIET_MS = 10000
 const AWAY_MS = 60000
 /** Long enough for FPVTrackside to have left, when it comes back too fast to be caught out. */
 const LEFT_MS = 6000
@@ -148,12 +160,17 @@ function listen(): void {
     changes = new EventSource('/api/v1/changes')
     changes.onmessage = () => {
       again = true
+      heard.value++
       wake?.()
     }
   }
 }
 
+const inTraining = computed(() => info.value?.eventId === TRAINING_ID)
+const racing = computed(() => control.value?.state === 'running' || control.value?.state === 'starting')
+
 async function poll(): Promise<void> {
+  const told = again
   again = false
   if ((connection.value !== 'online' || performance.now() - eventReadAt > EVENT_MS) && !await readEvent()) return clearRace()
   const next = await readControl()
@@ -162,11 +179,14 @@ async function poll(): Promise<void> {
     control.value = next
     clearRace()
   }
+  else if (inTraining.value && !told && signature && changes?.readyState === EventSource.OPEN && JSON.stringify(current) === currentText && performance.now() - crossingsAt < QUIET_MS) control.value = next
   else {
     const crossings = await api.get<Detection[]>(`races/${current.id}/detections`)
     const key = JSON.stringify([current, crossings.map(d => [d.id, d.valid, d.lapNumber, d.raceTimeMs])])
     // Results can settle a moment after the race ends, and laps can be marshalled later.
-    if (key !== signature || next.state === 'finished') {
+    crossingsAt = performance.now()
+    currentText = JSON.stringify(current)
+    if (key !== signature || (next.state === 'finished' && !inTraining.value)) {
       race.value = await api.get<Race>(`races/${current.id}`)
       detections.value = crossings
       signature = key
@@ -296,7 +316,10 @@ export function useFeed(): Feed {
     view,
     canControl,
     isAdmin: computed(() => info.value?.role === 'admin'),
-    racing: computed(() => control.value?.state === 'running' || control.value?.state === 'starting'),
+    racing,
+    inTraining,
+    locked: computed(() => !racing.value ? null : inTraining.value ? 'Pause training to change this.' : 'This can\'t be changed while a race is being flown.'),
+    heard: readonly(heard),
     away: readonly(away),
     goAway,
     quietly,

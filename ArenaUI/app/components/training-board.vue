@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { formatLap } from '~/lib/race-state'
-import type { TrainingPilot } from '~/lib/training'
+import { formatGap, formatLaps, formatValue, noPlace, rankWords, type TrainingDay } from '~/lib/training'
 
-// Every pilot of a training day by adjusted time.
-const props = defineProps<{ pilots: TrainingPilot[], picked: string | null }>()
+// Every pilot of a training day, in the order of the ranking chosen.
+const props = defineProps<{ day: TrainingDay, picked: string | null }>()
 const emit = defineEmits<{ pick: [pilotId: string] }>()
 /** Fewer than this are quicker to look through than to search. */
 const SEARCH_FROM = 12
 const search = ref('')
 const list = useTemplateRef('list')
-const shown = computed(() => props.pilots.filter(pilot => pilot.name.toLowerCase().includes(search.value.trim().toLowerCase())))
+const words = computed(() => rankWords(props.day.ranking))
+const beside = computed(() => words.value.real ? `${words.value.real}, packs` : props.day.ranking.by === 'MostLaps' ? 'Packs' : 'Laps')
+const shown = computed(() => props.day.pilots.filter(pilot => pilot.name.toLowerCase().includes(search.value.trim().toLowerCase())))
 
-watch(() => props.picked, async () => {
+// The pilot who was picked stays in view, also when a lap or another ranking moves them.
+watch(() => [props.picked, props.day.pilots.findIndex(({ id }) => id === props.picked)].join(), async () => {
   await nextTick()
   const row = list.value?.querySelector<HTMLElement>('[aria-pressed=true]')
   if (row && list.value) list.value.scrollTop = row.offsetTop - list.value.clientHeight / 2 + row.offsetHeight / 2
@@ -20,27 +23,29 @@ watch(() => props.picked, async () => {
 
 <template>
   <div class="board">
-    <label v-if="pilots.length >= SEARCH_FROM" class="find">
+    <label v-if="day.pilots.length >= SEARCH_FROM" class="find">
       <UIcon name="i-lucide-search" class="size-[1.1em] shrink-0" />
       <span class="sr-only">Find a pilot</span>
       <input v-model="search" type="search" placeholder="Find a pilot" @keydown.enter="shown[0] && emit('pick', shown[0].id)">
     </label>
     <div class="heads" aria-hidden="true">
-      <span>Real best, packs flown</span><span>Adjusted, gap up</span>
+      <span>{{ beside }}</span><span>{{ words.value }}, gap up</span>
     </div>
     <div ref="list" class="rows" role="region" aria-label="Leaderboard" tabindex="-1">
       <TransitionGroup tag="ol" move-class="place-move">
         <li v-for="pilot in shown" :key="pilot.id">
           <button type="button" :aria-pressed="pilot.id === picked" @click="emit('pick', pilot.id)">
             <b class="place" :style="{ background: pilot.color, color: pilot.ink }">{{ pilot.position ?? '–' }}</b>
-            <span class="name">{{ pilot.name }}</span>
+            <span class="name"><span>{{ pilot.name }}</span><small v-if="pilot.flying"><span class="sr-only">flying on </span>{{ pilot.channel?.label }}</small></span>
             <PilotPhoto :pilot="pilot.id" class="photo" />
-            <b class="time"><span class="sr-only">adjusted </span>{{ formatLap(pilot.adjustedMs) }}</b>
+            <b class="time"><template v-if="pilot.position !== null"><span class="sr-only">{{ words.value }} </span>{{ formatValue(pilot) }}</template></b>
             <span class="soft">
-              <template v-if="pilot.bestMs !== null"><span class="sr-only">real best </span>{{ formatLap(pilot.bestMs) }}<PackCount :packs="pilot.packs" :most="5" class="ml-[0.8em]" /></template>
-              <template v-else>No laps</template>
+              <template v-if="pilot.position === null">{{ noPlace(pilot, day.ranking) }}</template>
+              <template v-else-if="pilot.realMs !== null"><span class="sr-only">{{ words.real }} </span>{{ formatLap(pilot.realMs) }}<PackCount :packs="pilot.packs" :most="5" class="ml-[0.8em]" /></template>
+              <PackCount v-else-if="day.ranking.by === 'MostLaps'" :packs="pilot.packs" :most="8" />
+              <template v-else>{{ formatLaps(pilot.laps) }}</template>
             </span>
-            <span class="soft gap"><template v-if="pilot.gapUpMs !== null"><span class="sr-only">behind by </span>+{{ formatLap(pilot.gapUpMs) }}</template><template v-else-if="pilot.position !== null">Leading</template></span>
+            <span class="soft gap"><template v-if="pilot.position === null" /><template v-else-if="pilot.gapUp === null">Leading</template><template v-else-if="pilot.gapUp === 0">Level</template><template v-else><span class="sr-only">behind by </span>+{{ formatGap(pilot.gapUp, day.ranking) }}</template></span>
           </button>
         </li>
       </TransitionGroup>
@@ -138,11 +143,25 @@ button[aria-pressed='true'] {
 }
 
 .name {
-  overflow: hidden;
+  display: flex;
+  gap: 0.5em;
+  align-items: center;
   padding-top: 0.2em;
   font-weight: 600;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.name small {
+  flex-shrink: 0;
+  padding: 0 0.35em;
+  border: 1px solid currentcolor;
+  font-size: 0.85em;
+  line-height: 1.25;
 }
 
 .photo {

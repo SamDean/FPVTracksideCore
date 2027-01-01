@@ -145,22 +145,24 @@ export function drawBoard(target: DrawnTexture, pilot: PilotState, board: Board,
 }
 
 /** The strip along the bottom of every screen. 1024 by 107. */
-export function drawStrip(target: DrawnTexture, pilot: PilotState, size: ScreenSize, showLap: boolean): void {
+export function drawStrip(target: DrawnTexture, pilot: PilotState, size: ScreenSize, showLap: boolean, news: Board['kind'] | null = null): void {
+  const landed = news === 'lap' || news === 'fastest'
   const facts = showLap ? `${pilot.lapText}   ${pilot.gapText}` : pilot.gapText
-  target.draw(`${pilot.position}|${pilot.name}|${facts}|${pilot.color}|${size}`, 1, (c, width, height) => {
+  target.draw(`${pilot.position}|${pilot.name}|${facts}|${pilot.color}|${size}|${landed && news}`, 1, (c, width, height) => {
     const middle = height / 2 + 5
-    c.fillStyle = 'rgba(5, 22, 28, 0.86)'
+    c.fillStyle = news === 'fastest' ? '#ffffff' : landed ? pilot.color : 'rgba(5, 22, 28, 0.86)'
     c.fillRect(0, 0, width, height)
     c.fillStyle = pilot.color
     c.fillRect(0, 0, 112, height)
     c.textBaseline = 'middle'
     c.fillStyle = pilot.ink
     c.textAlign = 'center'
-    write(c, String(pilot.position), 56, middle, 700, 92, 96)
+    write(c, String(pilot.position || '–'), 56, middle, 700, 92, 96)
     c.textAlign = 'right'
-    c.fillStyle = '#cfe6ee'
-    const used = write(c, facts, width - 26, middle, 500, size === 'big' ? 64 : 80, 440)
-    c.fillStyle = '#ffffff'
+    const ink = news === 'fastest' ? NIGHT : landed ? pilot.ink : '#ffffff'
+    c.fillStyle = landed ? ink : '#cfe6ee'
+    const used = write(c, facts, width - 26, middle, landed ? 700 : 500, size === 'big' ? 64 : 80, 440)
+    c.fillStyle = ink
     c.textAlign = 'left'
     write(c, pilot.name, 140, middle, 600, size === 'big' ? 78 : 88, width - 140 - used - 60, 50)
   })

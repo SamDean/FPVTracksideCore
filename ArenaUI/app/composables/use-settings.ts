@@ -30,7 +30,6 @@ export interface Undo { text: string, run: (() => Promise<void>) | null }
 
 const RESTART_KEY = 'arena-restart'
 const CONNECT_MS = 1500
-const RACING = 'This can\'t be changed while a race is being flown.'
 
 const groups: ShallowRef<FieldGroup[]> = shallowRef(OTHER_GROUPS)
 const lists: ShallowRef<ListInfo[]> = shallowRef([])
@@ -215,7 +214,7 @@ export interface Settings {
 }
 
 export function useSettings(): Settings {
-  const { info, racing, goAway, reread } = useFeed()
+  const { info, locked, goAway, reread } = useFeed()
 
   /** Does a change and leaves a sign of how it went. */
   async function mark(id: string, work: () => Promise<void>, done = 'Saved'): Promise<boolean> {
@@ -319,7 +318,7 @@ export function useSettings(): Settings {
     },
     formFor(source: string): Form {
       const group = groups.value.find(item => item.name === source)!
-      return { id: source, values: values[source] ?? {}, fields: group.fields, locked: racing.value && group.lockedWhileRacing ? RACING : null, needsRestart: false, save: changes => saveGroup(source, changes) }
+      return { id: source, values: values[source] ?? {}, fields: group.fields, locked: group.lockedWhileRacing ? locked.value : null, needsRestart: false, save: changes => saveGroup(source, changes) }
     },
     formOf(list: ListInfo, item: ListItem): Form {
       return {
@@ -327,7 +326,7 @@ export function useSettings(): Settings {
         title: list.name === 'sounds' ? soundFor(item.title).name : item.title,
         values: item.values,
         fields: list.types.find(type => type.name === item.type)?.fields ?? [],
-        locked: racing.value && list.lockedWhileRacing ? RACING : null,
+        locked: list.lockedWhileRacing ? locked.value : null,
         needsRestart: list.needsRestart,
         save: changes => saveList(list.name, items => items.map(other => other.key === item.key ? { ...other, values: { ...other.values, ...changes } } : other), data[list.name]!.items.find(other => other.key === item.key)),
       }

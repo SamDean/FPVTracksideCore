@@ -7,7 +7,8 @@ const EVERY_MS = 10000
 
 const route = useRoute()
 const router = useRouter()
-const { connection, info, event, isAdmin, racing } = useFeed()
+const { connection, info, event, isAdmin, racing, inTraining, canControl } = useFeed()
+const { state: training } = useTrainingControl()
 const settings = useSettings()
 const { groups, lists, commands, app, values, data, problems, marks, undo, restarts, waiting, ready } = settings
 const { items: cameras, channels, places } = useCameraSetup()
@@ -22,9 +23,13 @@ const content = useTemplateRef('content')
 
 const section = computed(() => sectionOf(String(route.params.section ?? '')))
 const group = computed(() => GROUPS.find(item => item.sections.some(other => other === section.value)))
-const next = computed(() => section.value && SECTIONS[SECTIONS.indexOf(section.value) + 1])
+const shownGroups = computed(() => !inTraining.value ? GROUPS : GROUPS.map(item => ({ ...item, sections: item.sections.filter(other => !other.raceOnly) })).filter(item => item.sections.length))
+const has = (id: string): boolean => !inTraining.value || !sectionOf(id)?.raceOnly
+const next = computed(() => section.value && SECTIONS.slice(SECTIONS.indexOf(section.value) + 1).find(item => has(item.id)))
 const options = computed(() => section.value ? optionsIn(section.value.id, groups.value).filter(option => option.id !== 'event.channelsString') : [])
 const shownLists = computed(() => section.value ? listsIn(section.value.id, lists.value) : [])
+/** Some of this section can't be changed while it times. */
+const stopsTraining = computed(() => section.value?.panel === 'channels' || shownLists.value.some(list => list.lockedWhileRacing) || options.value.some(option => groups.value.some(item => item.name === option.source && item.lockedWhileRacing)))
 const ownCommands = computed(() => commands.value.filter(command => section.value?.commands?.includes(command.name)))
 const sharedCommands = computed(() => commands.value.filter(command => !SECTIONS.some(item => item.commands?.includes(command.name))))
 
@@ -99,7 +104,7 @@ const hits = computed<Hit[]>(() => [
   ...commands.value.map(command => hit(`command/${command.name}`, `/settings/${SECTIONS.find(item => item.commands?.includes(command.name))?.id ?? 'desktop'}?option=${encodeURIComponent(`command/${command.name}`)}`, command.summary.replace(/ \([^)]*\)$/, ''), 'A button for FPVTrackside\'s own window.', SECTIONS.find(item => item.commands?.includes(command.name))?.id ?? 'desktop', command.name)),
   ...SECTIONS.map(item => hit(`section/${item.id}`, `/settings/${item.id}`, item.name, item.text, item.id, `${item.words ?? ''} ${groupOf(item.id)}`)),
 ])
-const found = computed(() => find(search.value, hits.value))
+const found = computed(() => find(search.value, hits.value.filter(item => has(item.section))))
 watch(search, () => at.value = 0)
 
 /** What an option found is set to now. */
@@ -166,7 +171,7 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
         </label>
         <nav aria-label="Settings" class="groups">
           <ul>
-            <li v-for="item in GROUPS" :key="item.id">
+            <li v-for="item in shownGroups" :key="item.id">
               <NuxtLink :to="`/settings/${item.sections[0]!.id}`" class="group" :class="{ open: item === group }" @click="search = ''">
                 {{ item.name }}
                 <span v-if="item !== group && item.sections.some(other => states.get(other.id)?.alert)" class="alert" aria-hidden="true">!</span>
@@ -211,9 +216,9 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
             Settings
           </h1>
           <p class="pb-4 text-toned">
-            In the order you set up an event. Changes are saved as you make them.
+            {{ inTraining ? 'For training.' : 'In the order you set up an event.' }} Changes are saved as you make them.
           </p>
-          <section v-for="item in GROUPS" :key="item.id" class="overview" :aria-label="item.name">
+          <section v-for="item in shownGroups" :key="item.id" class="overview" :aria-label="item.name">
             <h2>{{ item.name }}</h2>
             <ul>
               <li v-for="other in item.sections" :key="other.id">
@@ -254,6 +259,13 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
             </NuxtLink>
           </p>
 
+          <div v-if="isAdmin && ready && inTraining && canControl && training && stopsTraining" class="note flex flex-wrap items-center gap-x-4 gap-y-2">
+            <p role="status">
+              {{ training.state === 'paused' ? 'Training is paused. Resume it when you are done here.' : 'Some of this is locked while training is timing.' }}
+            </p>
+            <TrainingPause />
+          </div>
+
           <div class="space-y-6">
             <SharingPanel v-if="section.panel === 'sharing'" v-model="network" :error="networkError" />
             <template v-if="isAdmin && ready">
@@ -275,20 +287,20 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
               </template>
               <CommandList v-if="section.panel === 'desktop'" :commands="sharedCommands" />
               <div v-if="section.id === 'general' && !problem" data-option="restart" class="flex flex-wrap items-center gap-3 px-[0.9rem] py-2" :class="{ 'bg-night-800': route.query.option === 'restart' }">
-                <UButton size="xl" color="neutral" variant="subtle" :disabled="racing" @click="run(settings.restart)">
+                <UButton size="xl" color="neutral" variant="subtle" :disabled="racing && !inTraining" @click="run(settings.restart)">
                   Restart FPVTrackside
                 </UButton>
                 <p class="text-toned">
-                  {{ racing ? 'Not while a race is being flown.' : 'Loads the event and its settings again. It takes a few seconds.' }}
+                  {{ racing && !inTraining ? 'Not while a race is being flown.' : 'Loads the event and its settings again. It takes a few seconds.' }}
                 </p>
               </div>
             </template>
           </div>
 
           <footer class="mt-8 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 border-t border-night-700 pt-3">
-            <p v-if="section.related" class="text-toned">
+            <p v-if="section.related?.some(has)" class="text-toned">
               See also
-              <template v-for="(id, i) in section.related" :key="id">
+              <template v-for="(id, i) in section.related.filter(has)" :key="id">
                 {{ i ? ', ' : '' }}<NuxtLink :to="`/settings/${id}`" class="text-white underline underline-offset-4">
                   {{ sectionOf(id)!.name }}
                 </NuxtLink>
@@ -313,7 +325,7 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
         <p class="min-w-0 truncate" :title="waiting.join(', ')">
           {{ waiting.length === 1 ? `${waiting[0]} needs a restart` : `${waiting.length} changes need a restart` }}
         </p>
-        <UButton size="lg" :disabled="racing" @click="run(settings.restart)">
+        <UButton size="lg" :disabled="racing && !inTraining" @click="run(settings.restart)">
           Restart now
         </UButton>
       </div>

@@ -4,7 +4,7 @@ import { api } from '~/lib/api'
 import { BANDS, channelFor } from '~/lib/channel-table'
 
 // Saving channels makes FPVTrackside reload the event, so they are chosen first and saved together.
-const { event, racing, goAway } = useFeed()
+const { event, racing, locked, goAway } = useFeed()
 const { marks, mark } = useSettings()
 const draft = shallowRef<Channel[] | null>(null)
 const saved = computed(() => (event.value?.channels ?? []).map(channelFor))
@@ -48,7 +48,7 @@ async function save(): Promise<void> {
         Cancel
       </UButton>
       <p class="text-toned">
-        {{ racing ? 'Channels can\'t be changed while a race is being flown.' : 'FPVTrackside reloads the event, which takes a few seconds.' }}
+        {{ locked ?? 'FPVTrackside reloads the event, which takes a few seconds.' }}
       </p>
     </div>
     <SaveMark :mark="marks.channels" />

@@ -13,7 +13,7 @@ import { Panel } from './arena-panel.ts'
 import { Podium } from './arena-podium.ts'
 import { createShapes, type Shapes } from './arena-shapes.ts'
 import { type Card, type LiveShow, type Pose, POSES, type Show } from './arena-show.ts'
-import { featuredPilot, type RaceView } from './race-state.ts'
+import { arrangeScreens, type Featured, featuredPilot, holdFeatured, type RaceView } from './race-state.ts'
 
 const BOARDS_EVERY_MS = 50
 /** New screens drawn in one frame, so a wall of forty doesn't stop the arena while it is made. */
@@ -104,21 +104,22 @@ export class ArenaScene {
       this.podium.show([])
       this.bars.show([])
     }
+    if (live.floor && this.fontReady) this.bars.show(live.floor)
     this.pose = POSES.live
     this.view = live.view
     const ids = new Set(live.view?.pilots.map(pilot => pilot.id))
     // A new race is simply there. Coming from another page, pilots already on a screen glide to their place.
     this.keepPanels(arriving || !changed ? ids : new Set(), !arriving)
-    this.keepGroups(arriving || !changed ? ids : new Set(), !arriving)
+    this.keepGroups(!live.floor && (arriving || !changed) ? ids : new Set(), !arriving)
     for (const pilot of live.view?.pilots ?? []) {
       const { panel, isNew } = this.panelFor(pilot.id)
       if (isNew) panel.arrives = arriving && this.motion
       panel.highlight(false, pilot.color)
-      this.groupFor(pilot.id, arriving).recolor(pilot.color)
+      if (!live.floor) this.groupFor(pilot.id, arriving).recolor(pilot.color)
     }
     this.tiles = live.view ? tilesPerPilot(live.view) : MAX_TILES
     this.boardsAt = -Infinity
-    this.useFont(live.view?.pilots.map(pilot => pilot.name).join('') ?? '')
+    this.useFont((live.text ?? '') + (live.view?.pilots.map(pilot => pilot.name).join('') ?? ''))
   }
 
   /** Every other page. */
@@ -261,6 +262,7 @@ export class ArenaScene {
         this.boardsAt = -Infinity
         this.cardsToDraw = true
         if (this.show) this.showFloor(this.show)
+        else if (this.live?.floor) this.bars.show(this.live.floor)
       })
   }
 
@@ -325,7 +327,7 @@ export class ArenaScene {
     this.pointer.set((event.clientX - box.left) / box.width * 2 - 1, 1 - (event.clientY - box.top) / box.height * 2)
     this.raycaster.setFromCamera(this.pointer, this.camera)
     const screens = this.raycaster.intersectObjects(this.onScreens(), true)[0]?.object.userData.pilotId as string | undefined
-    if (screens || this.live) return screens ?? null
+    if (screens || (this.live && !this.live.floor)) return screens ?? null
     const bar = this.raycaster.intersectObjects(this.bars.group.children.filter(child => child.visible), true).find(hit => hit.object.visible && hit.object.parent?.userData.pick)
     return (bar?.object.parent?.userData.pick as string | undefined) ?? null
   }
@@ -350,16 +352,29 @@ export class ArenaScene {
   }
 
   /** Text, and who is on which screen. Times show tenths, so this needn't run every frame. */
+  private featured: Featured = { id: null, since: -Infinity }
+  /** Whose screen is where in training, the big one first. */
+  private places: string[] = []
+
   private updateScreens({ pinned, waiting }: LiveShow, view: RaceView, now: number | null): void {
-    const featured = featuredPilot(view, now, pinned)
+    let featured = featuredPilot(view, now, pinned)
+    const training = view.pilots[0]?.packMs !== undefined
+    if (training) {
+      this.featured = featured === pinned ? { id: pinned, since: performance.now() } : holdFeatured(featured, this.featured, view, performance.now())
+      featured = this.featured.id
+      const before = this.places[0]
+      this.places = arrangeScreens(this.places, view.pilots.map(({ id }) => id), featured)
+      // People watch this all day, so the picture changes at once instead of flying across the others.
+      if (before && before !== featured) for (const id of [before, featured]) this.panels.get(id ?? '')?.cut()
+    }
     let place = 1
     for (const pilot of view.pilots) {
       const panel = this.panels.get(pilot.id)!
-      placePanel(panel.slot, pilot.id === featured ? 0 : place++, view.pilots.length)
+      placePanel(panel.slot, training ? this.places.indexOf(pilot.id) : pilot.id === featured ? 0 : place++, view.pilots.length)
       if (panel.arrives) panel.enter()
       panel.size = pilot.id === featured ? 'big' : panel.slot.scale < 0.9 ? 'small' : 'row'
       panel.show(pilot, now, waiting, this.videoFor(pilot.channel.id), this.textureOf, this.photoOf(pilot.id))
-      this.groups.get(pilot.id)!.show(pilot)
+      this.groups.get(pilot.id)?.show(pilot)
     }
     for (const [element, texture] of this.videoTextures) {
       if (element.srcObject) continue
@@ -387,7 +402,8 @@ export class ArenaScene {
       for (const panel of this.panels.values()) panel.glide(ease)
       for (let i = 0; view && i < view.pilots.length; i++) {
         const pilot = view.pilots[i]!
-        const group = this.groups.get(pilot.id)!
+        const group = this.groups.get(pilot.id)
+        if (!group) continue
         if (show) group.show(pilot)
         if (group.glide(pilot, i, view.pilots.length, this.tiles, now, ease, this.mark)) marked = true
       }

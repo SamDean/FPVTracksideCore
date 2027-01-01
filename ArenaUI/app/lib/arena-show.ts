@@ -52,4 +52,8 @@ export interface LiveShow {
   waiting: string
   pinned: string | null
   onPick: (pilotId: string) => void
+  /** Columns to stand on the floor in place of each pilot's laps. */
+  floor?: FloorGroup[]
+  /** Names on the floor besides those on the screens. */
+  text?: string
 }

@@ -40,10 +40,14 @@ export interface PilotPhoto { url: string, video: boolean, flipped: boolean, mir
 export interface Pilot {
   id: string
   name: string
+  /** How speech says the name. */
+  phonetic: string | null
   firstName: string | null
   lastName: string | null
   aircraft: string | null
   catchPhrase: string | null
+  discordId: string | null
+  velocidroneUid: string | null
   practicePilot: boolean
   photo: PilotPhoto | null
   channel: Channel | null
@@ -135,16 +139,38 @@ export interface TrainingStanding {
   packTimeSeconds: number
   laps: number
   packs: number
-  /** By adjusted time. Null without a lap. */
+  /** Null with nothing to rank by. */
   position: number | null
   bestSeconds: number | null
   adjustedSeconds: number | null
+  /** The fastest laps in a row, and that adjusted. Only when ranked by them. */
+  runSeconds: number | null
+  adjustedRunSeconds: number | null
   gapUpSeconds: number | null
   gapDownSeconds: number | null
+  /** In place of the seconds when ranked by laps or packs. */
+  gapUpCount: number | null
+  gapDownCount: number | null
 }
 
-/** One training day, best adjusted time first. The date is null when nobody has trained. */
-export interface Training { date: string | null, pilots: TrainingStanding[] }
+export type RankBy = 'BestLap' | 'BestLaps' | 'MostLaps' | 'MostPacks'
+
+/** One training day, best first. The date is null when nobody has trained. */
+export interface Training {
+  active: boolean
+  state: 'closed' | 'waiting' | 'timing' | 'paused'
+  /** Why it is waiting. */
+  problem: string | null
+  /** Anyone may add themselves, enter their details and picture, and take a free channel, without signing in. */
+  selfRegister: boolean
+  rankBy: RankBy
+  /** How many laps in a row BestLaps counts. */
+  rankLaps: number
+  /** Who is flying now. */
+  channels: { channelId: string, pilotId: string }[]
+  date: string | null
+  pilots: TrainingStanding[]
+}
 
 export interface RaceControl {
   state: ControlState

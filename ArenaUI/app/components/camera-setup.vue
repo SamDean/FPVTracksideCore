@@ -17,7 +17,7 @@ const START_MS = 12000
 const { cameras, lookAgain } = useCameras()
 const { videoFor } = useVideo()
 const { marks, changeList } = useSettings()
-const { racing, quietly } = useFeed()
+const { racing, locked, quietly } = useFeed()
 const { items, names, channels, places, channelChoices, valuesOf, labelOf } = useCameraSetup()
 const route = useRoute()
 const question = shallowRef<Question | null>(null)
@@ -238,7 +238,7 @@ function done(saved: boolean): void {
         Not sure if your video comes as one picture or several? Add what is here and look. If one picture holds several pilots, you say so next.
       </p>
       <p v-if="racing" class="mt-3 text-toned">
-        Cameras can't be changed while a race is being flown.
+        {{ locked }}
       </p>
       <p v-if="adding" role="status" class="mt-3 flex items-center gap-2 text-xl">
         <UIcon name="i-lucide-loader-circle" class="size-5 motion-safe:animate-spin" /> {{ adding }}. This can take a few seconds.

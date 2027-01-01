@@ -63,7 +63,7 @@ async function share(shared: boolean): Promise<void> {
             Helpers
           </NuxtLink> who sign in can run races.
         </li>
-        <li>Nobody can change anything without signing in, except a pilot's own pack time and handicap.</li>
+        <li>Nobody can change anything without signing in, except what pilots set for themselves in training.</li>
       </ul>
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <UButton v-if="here && !data.shared && !data.asking" size="xl" @click="share(true)">

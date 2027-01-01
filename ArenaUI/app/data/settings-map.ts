@@ -23,9 +23,11 @@ export interface Section {
   text: string
   words?: string
   options: Entry[]
-  /** Something other than a form that this section shows. */
+  /** Means nothing in training, which has no races. */
+  raceOnly?: boolean
   /** Needs the whole width of the window. */
   wide?: boolean
+  /** Something other than a form that this section shows. */
   panel?: 'channels' | 'sharing' | 'people' | 'obs' | 'desktop'
   /** A settings list shown here. */
   list?: string
@@ -46,6 +48,7 @@ export const GROUPS: Group[] = [
     sections: [
       {
         id: 'event',
+        raceOnly: true,
         name: 'Name and date',
         text: 'What this event is called and when it is.',
         related: ['race', 'channels'],
@@ -60,6 +63,7 @@ export const GROUPS: Group[] = [
       },
       {
         id: 'online',
+        raceOnly: true,
         name: 'Results online',
         text: 'Send results to FPVTrackside.com and MultiGP.',
         words: 'cloud upload internet website',
@@ -248,6 +252,7 @@ export const GROUPS: Group[] = [
     sections: [
       {
         id: 'race',
+        raceOnly: true,
         name: 'Laps and race length',
         text: 'How long a race is. New rounds start with these.',
         related: ['laps', 'start', 'points'],
@@ -261,6 +266,7 @@ export const GROUPS: Group[] = [
       },
       {
         id: 'start',
+        raceOnly: true,
         name: 'Race start',
         text: 'What happens between pressing Start and the tone.',
         words: 'countdown',
@@ -276,6 +282,7 @@ export const GROUPS: Group[] = [
       },
       {
         id: 'points',
+        raceOnly: true,
         name: 'Points',
         text: 'Points for each place, and how rounds add up.',
         words: 'score scoring championship',
@@ -289,6 +296,7 @@ export const GROUPS: Group[] = [
       },
       {
         id: 'auto-runner',
+        raceOnly: true,
         name: 'Auto-runner',
         text: 'Runs the whole event by itself, one race after another.',
         words: 'automatic hands free',
@@ -309,6 +317,7 @@ export const GROUPS: Group[] = [
       },
       {
         id: 'games',
+        raceOnly: true,
         name: 'Team games',
         text: 'Rules for games where teams score points at the gates.',
         list: 'game-types',
@@ -324,6 +333,7 @@ export const GROUPS: Group[] = [
       },
       {
         id: 'training',
+        raceOnly: true,
         name: 'Hands-free training',
         text: 'Times for starting and ending training rounds by what the cameras see. This version of FPVTrackside doesn\'t act on them yet.',
         options: [

@@ -20,7 +20,7 @@ const { marks, undo, changeList } = useSettings()
 // The last change may be adding this very camera. Removing it is a button of its own.
 undo.value = null
 delete marks.cameras
-const { racing, quietly } = useFeed()
+const { racing, locked, quietly } = useFeed()
 const { items, names, channels, places, channelChoices, valuesOf, labelOf } = useCameraSetup()
 const route = useRoute()
 
@@ -327,7 +327,7 @@ const lit = (field: string): boolean => route.query.option === `cameras.${field}
           <label for="mode" class="text-lg">Resolution</label>
           <USelect id="mode" :model-value="modes.findIndex(({ mode }) => sameMode(mode, draft.videoMode))" :items="modes" :disabled="racing" size="xl" class="w-full" @update:model-value="chooseMode(modes[Number($event)]!.mode)" />
           <p class="mt-1 text-base text-toned" role="status">
-            {{ choicesProblem ?? (!choices ? racing ? 'The choices come after this race.' : 'Asking the camera what it can do' : sendTo ? 'Match what the sender sends.' : 'Larger is clearer. Smaller is easier on the PC.') }}
+            {{ choicesProblem ?? (!choices ? racing ? locked : 'Asking the camera what it can do' : sendTo ? 'Match what the sender sends.' : 'Larger is clearer. Smaller is easier on the PC.') }}
           </p>
         </div>
         <div data-option="cameras.flipMirrored" class="space-y-2 p-1" :class="{ lit: lit('flipMirrored') }">
@@ -347,7 +347,7 @@ const lit = (field: string): boolean => route.query.option === `cameras.${field}
       </UButton>
       <p class="min-w-0 flex-1 basis-60 text-toned" role="status">
         <template v-if="racing">
-          Cameras can't be changed while a race is being flown.
+          {{ locked }}
         </template>
         <template v-else-if="overtaken">
           The cameras were changed somewhere else, so this can't be saved over them. <button type="button" class="cursor-pointer text-white underline underline-offset-4" @click="emit('again')">

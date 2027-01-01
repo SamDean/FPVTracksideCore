@@ -13,7 +13,7 @@ const problem = ref<string | null>(null)
 const busy = ref(false)
 const KINDS = [
   { value: 'Race', label: 'Race' }, { value: 'TimeTrial', label: 'Time trial' }, { value: 'Practice', label: 'Practice' }, { value: 'CasualPractice', label: 'Casual practice' },
-  { value: 'Training', label: 'Training' }, { value: 'Endurance', label: 'Endurance' }, { value: 'Freestyle', label: 'Freestyle' }, { value: 'Game', label: 'Team game' },
+  { value: 'Endurance', label: 'Endurance' }, { value: 'Freestyle', label: 'Freestyle' }, { value: 'Game', label: 'Team game' },
 ]
 
 async function submit(): Promise<void> {

@@ -12,7 +12,7 @@ const FLOOR_LAPS = 40
 
 const route = useRoute()
 const router = useRouter()
-const { connection, event } = useFeed()
+const { connection, event, canControl } = useFeed()
 const { story, problem } = useMeeting()
 const arena = useArenaFits(() => 0)
 const { photoOf } = usePilots()
@@ -177,6 +177,7 @@ const plainFlights = computed(() => {
         <p v-if="facts.places && hasPhoto(picked)">
           Finished <b>{{ facts.places }}</b>
         </p>
+        <PicturePicker v-if="canControl" :pilot="picked.id" class="mt-[0.7em]" />
         <dl class="sr-only">
           <dt>Best lap</dt><dd>{{ formatLap(picked.bestMs) }}</dd>
           <dt>Best {{ story!.runLaps }} laps in a row</dt><dd>{{ formatLap(picked.runMs) }}</dd>
@@ -244,6 +245,7 @@ const plainFlights = computed(() => {
             “{{ facts.catchPhrase }}”
           </p>
         </div>
+        <PicturePicker v-if="canControl" :pilot="picked.id" />
         <ul class="space-y-5">
           <li v-for="{ race, finish, laps } in plainFlights" :key="race.race.id">
             <NuxtLink :to="`/replay/${race.race.id}`" class="mb-1 flex items-baseline gap-3 py-1 text-xl font-semibold">

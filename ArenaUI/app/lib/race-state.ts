@@ -38,6 +38,8 @@ export interface PilotState {
   finished: boolean
   /** Did not finish. Only known once the race has results. */
   out: boolean
+  /** In training: a longer gap than this between passes is a change of pack, not a lap. */
+  packMs?: number
 }
 
 export interface RaceView {
@@ -233,6 +235,7 @@ export function boardFor(pilot: PilotState, nowMs: number | null): Board {
   const last = pilot.laps.at(-1)
   if (pilot.out) return { kind: 'out', title: 'Did not finish' }
   if (nowMs === null) return { kind: 'waiting', title: 'Ready' }
+  if (pilot.packMs !== undefined) return trainingBoard(pilot, nowMs, pilot.packMs)
   if (last && nowMs - last.endMs < FLASH_MS && nowMs >= last.endMs) {
     return { kind: last.fastest ? 'fastest' : 'lap', title: last.fastest ? 'Fastest lap' : `Lap ${last.number}`, ms: last.ms }
   }
@@ -240,10 +243,38 @@ export function boardFor(pilot: PilotState, nowMs: number | null): Board {
   return { kind: 'clock', title: pilot.lapText.split('/')[0]!, ms: Math.max(0, nowMs - pilot.lapStartMs) }
 }
 
+/** Training has no lap to finish on, so the clock runs only while the pilot seems to be up. */
+function trainingBoard(pilot: PilotState, nowMs: number, packMs: number): Board {
+  const last = pilot.laps.at(-1)
+  if (last && nowMs >= last.endMs && nowMs - last.endMs < FLASH_MS) return { kind: last.fastest ? 'fastest' : 'lap', title: last.fastest ? 'Fastest today' : 'Last lap', ms: last.ms }
+  if (pilot.lapStartMs === null || nowMs - pilot.lapStartMs > packMs) return { kind: 'waiting', title: 'Ready' }
+  return { kind: 'clock', title: 'This lap', ms: Math.max(0, nowMs - pilot.lapStartMs) }
+}
+
 /** How full the tile for the lap in progress is. A clock, not a position on the course. */
 export function lapFill(pilot: PilotState, nowMs: number | null): number {
   if (nowMs === null || pilot.lapStartMs === null || !pilot.expectedLapMs || pilot.out) return 0
   return Math.min(1, Math.max(0, (nowMs - pilot.lapStartMs) / pilot.expectedLapMs))
+}
+
+export interface Featured { id: string | null, since: number }
+/** Long enough to follow someone. With eight pilots training, a lap lands every few seconds. */
+const FEATURED_MS = 20000
+
+/** Keeps a pilot who is still flying on the big screen for a while, before whoever is next. */
+export function holdFeatured(next: string | null, held: Featured, view: RaceView, atMs: number): Featured {
+  if (next === held.id) return held
+  return atMs - held.since < FEATURED_MS && view.pilots.some(({ id }) => id === held.id) ? held : { id: next, since: atMs }
+}
+
+/** Who is where, the big screen first. Only the two who change places move, so that everyone else can still be found. */
+export function arrangeScreens(places: string[], flying: string[], featured: string | null): string[] {
+  const next = [...places.filter(id => flying.includes(id)), ...flying.filter(id => !places.includes(id))]
+  const at = next.indexOf(featured ?? '')
+  if (at <= 0) return next
+  if (next[0] === places[0]) [next[0], next[at]] = [next[at]!, next[0]!]
+  else next.unshift(...next.splice(at, 1))
+  return next
 }
 
 /** The pilot on the big screen: the pinned one, the leader, or in practice whoever last finished a lap. */

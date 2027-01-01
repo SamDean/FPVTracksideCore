@@ -86,11 +86,11 @@ export function useVideo(): { videoFor: (channelId: string) => VideoFeed | null 
     if (test && test !== 'cameras') startTestVideo()
     else {
       const route = useRouter().currentRoute
-      const { connection } = useFeed()
+      const { connection, inTraining } = useFeed()
       const wanted = (): Wanted => {
         // Pictures outlast a moment without an answer, so only a known lack of an event stops them.
         if (document.hidden || connection.value === 'no-event' || connection.value === 'connecting') return null
-        return settingUp.value ? 'cameras' : route.value.path === '/' ? 'channels' : null
+        return settingUp.value ? 'cameras' : route.value.path === '/' || (inTraining.value && route.value.path === '/training') ? 'channels' : null
       }
       lookAgain = startLiveVideo(setVideo, next => cameras.value = next, wanted, test ? testCamera : undefined)
       watch(wanted, () => lookAgain())

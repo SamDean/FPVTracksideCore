@@ -3,7 +3,7 @@ import type { Frame } from './arena-photo.ts'
 import type { Best, EventStory, PilotStory, RaceStory } from './meeting.ts'
 import { finishes } from './meeting.ts'
 import { formatLap } from './race-state.ts'
-import { formatScale, type Gap, gapBeside, type TrainingPilot } from './training.ts'
+import { formatScale, formatValue, type Gap, gapBeside, noPlace, type Ranking, rankWords, type TrainingDay, type TrainingPilot } from './training.ts'
 
 // What the screens say on the Rounds, Results, Pilots and Training pages. All drawings are 768 by 432.
 
@@ -274,36 +274,43 @@ function gapBox(c: CanvasRenderingContext2D, gap: Gap, x: number, width: number)
   c.fillStyle = 'rgba(5, 22, 28, 0.86)'
   c.fillRect(x, 208, width, 126)
   c.fillStyle = '#cfe6ee'
-  if (gap.ms === null) {
+  if (gap.text === null) {
     c.fillStyle = '#ffffff'
     write(c, gap.title, x + 18, 292, 700, 64, width - 36)
     return
   }
   write(c, gap.title, x + 18, 248, 600, 40, width - 30, 20)
   c.fillStyle = '#ffffff'
-  write(c, formatLap(gap.ms), x + 16, 324, 700, 88, width - 32)
+  write(c, gap.text, x + 16, 324, 700, 88, width - 32)
 }
 
-/** The pilot on the big screen of a training day: both times, both gaps and the packs. */
-export function trainingScreen(pilots: TrainingPilot[], index: number, hasPhoto: boolean): Drawing {
-  const pilot = pilots[index]!
-  const up = gapBeside(pilots, index, 'up')
-  const down = gapBeside(pilots, index, 'down')
+/** The number beside the one a pilot is ranked by: the time as flown, or the other count. */
+function beside(pilot: TrainingPilot, ranking: Ranking, divisor: boolean): { label: string, value: string } {
+  if (ranking.by === 'MostLaps') return { label: 'Packs', value: String(pilot.packs) }
+  if (ranking.by === 'MostPacks') return { label: 'Laps', value: String(pilot.laps) }
+  return { label: `${rankWords(ranking).real}${divisor ? `, ÷ ${formatScale(pilot.scale)}` : ''}`, value: formatLap(pilot.realMs) }
+}
+
+/** The pilot on the big screen of a training day: what they are ranked by, both gaps and the packs. */
+export function trainingScreen(day: Pick<TrainingDay, 'pilots' | 'ranking'>, index: number, hasPhoto: boolean): Drawing {
+  const pilot = day.pilots[index]!
+  const up = gapBeside(day, index, 'up')
+  const down = gapBeside(day, index, 'down')
+  const value = formatValue(pilot)
+  const other = beside(pilot, day.ranking, true)
   return {
     photo: hasPhoto ? up ? { x: 500, y: 0, width: 268, height: 202 } : { x: 510, y: 0, width: 258, height: 346 } : null,
-    key: `training|${JSON.stringify([hasPhoto, pilot.name, pilot.position, pilot.adjustedMs, pilot.bestMs, pilot.scale, pilot.packs, pilot.color, up, down])}`,
+    key: `training|${JSON.stringify([hasPhoto, pilot.name, pilot.position, value, other, pilot.packs, pilot.color, up, down, day.ranking])}`,
     paint(c) {
       sheet(c, pilot.color)
       c.fillStyle = pilot.ink
-      if (!up || !down) {
-        write(c, 'No laps on this day', 30, 210, 700, 110, hasPhoto ? 490 : WIDTH - 60)
-      }
+      if (!up || !down) write(c, noPlace(pilot, day.ranking), 30, 210, 700, 110, hasPhoto ? 470 : WIDTH - 60)
       else {
-        write(c, 'Adjusted', 30, 52, 600, 44, 380)
-        write(c, formatLap(pilot.adjustedMs), 24, 188, 700, 168, 470)
+        write(c, rankWords(day.ranking).value, 30, 52, 600, 44, 380)
+        write(c, value, 24, 188, 700, 168, 440)
         const real = hasPhoto ? { x: 28, label: 240, value: 330, room: 250 } : { x: 476, label: 52, value: 156, room: 266 }
-        write(c, `Real best, ÷ ${formatScale(pilot.scale)}`, real.x + 2, real.label, 600, 44, real.room)
-        write(c, formatLap(pilot.bestMs), real.x, real.value, 700, 104, real.room)
+        write(c, other.label, real.x + 2, real.label, 600, 44, real.room)
+        write(c, other.value, real.x, real.value, 700, 104, real.room)
         gapBox(c, up, hasPhoto ? 290 : 20, hasPhoto ? 226 : 360)
         gapBox(c, down, hasPhoto ? 522 : 388, hasPhoto ? 226 : 360)
       }
@@ -324,30 +331,32 @@ function arrow(c: CanvasRenderingContext2D, x: number, middle: number, size: num
 }
 
 /** A pilot in the row of a training day. The arrows are the gaps to the pilots above and below. */
-export function trainingCard(pilot: TrainingPilot, hasPhoto: boolean): Drawing {
+export function trainingCard(pilot: TrainingPilot, ranking: Ranking, hasPhoto: boolean): Drawing {
+  const value = formatValue(pilot)
+  const other = beside(pilot, ranking, false)
+  const gaps = ([[pilot.gapUp, true], [pilot.gapDown, false]] as const).flatMap(([gap, up]) => gap === null ? [] : [{ text: pilot.count === null ? formatLap(gap) : String(gap), up }])
   return {
     photo: hasPhoto ? { x: 610, y: 0, width: 158, height: 130 } : null,
-    key: `train|${JSON.stringify([hasPhoto, pilot.name, pilot.position, pilot.adjustedMs, pilot.bestMs, pilot.gapUpMs, pilot.gapDownMs, pilot.packs, pilot.color])}`,
+    key: `train|${JSON.stringify([hasPhoto, pilot.name, pilot.position, value, other, gaps, pilot.packs, pilot.color, ranking])}`,
     paint(c) {
       sheet(c, pilot.color)
       c.fillStyle = pilot.ink
       const used = pilot.position === null ? 0 : write(c, String(pilot.position), 28, 96, 700, 96, 110) + 26
       write(c, pilot.name, 28 + used, 94, 700, 84, (hasPhoto ? 612 : WIDTH - 28) - 28 - used, 50)
-      if (pilot.adjustedMs === null) {
-        write(c, 'No laps', 28, 300, 600, 110, WIDTH - 56)
+      if (pilot.position === null) {
+        write(c, noPlace(pilot, ranking), 28, 300, 600, 110, WIDTH - 56)
         return
       }
-      write(c, formatLap(pilot.adjustedMs), 24, 294, 700, 206, 430)
-      write(c, 'Real best', 480, 182, 600, 62, 262)
-      write(c, formatLap(pilot.bestMs), 478, 286, 700, 108, 266)
+      write(c, value, 24, 294, 700, 206, 430)
+      write(c, other.label, 480, 182, 600, 62, 262)
+      write(c, other.value, 478, 286, 700, 108, 266)
       c.fillStyle = 'rgba(5, 22, 28, 0.86)'
       c.fillRect(0, 326, WIDTH, 106)
       c.fillStyle = '#ffffff'
       let x = 26
-      for (const [ms, up] of [[pilot.gapUpMs, true], [pilot.gapDownMs, false]] as const) {
-        if (ms === null) continue
-        arrow(c, x, 380, 40, up)
-        x += 54 + write(c, formatLap(ms), x + 52, 407, 700, 82, 180) + 34
+      for (const gap of gaps) {
+        arrow(c, x, 380, 40, gap.up)
+        x += 54 + write(c, gap.text, x + 52, 407, 700, 82, 180) + 34
       }
       batteries(c, pilot.packs, WIDTH - 20, 346, 66, WIDTH - 40 - x)
     },
