@@ -38,6 +38,18 @@ namespace RaceLib.Format
             return EventManager.RaceManager.GetRaces(plan.CallingRound);
         }
 
+        // The channel the pilot had last round, or their own if they weren't in it, when it can be used here.
+        // Otherwise a free one of the same kind, or null.
+        protected Channel FreeChannelFor(Pilot pilot, Race race, IEnumerable<Race> lastRoundRaces, RoundPlan plan)
+        {
+            Channel channel = pilot.GetChannelInRound(lastRoundRaces, plan.CallingRound);
+            if (channel == null || channel == Channel.None)
+                channel = EventManager.GetChannel(pilot);
+            if (plan.Channels.Contains(channel) && race.IsFrequencyFree(channel))
+                return channel;
+            return RaceManager.GetFreeChannel(race, channel?.Band.GetBandType() ?? BandType.Analogue, plan.Channels);
+        }
+
         public static int HeatCountFromSharedFrequencies(IEnumerable<PilotChannel> pilotChannels)
         {
             Dictionary<Pilot, Channel> dictionary = new Dictionary<Pilot, Channel>();

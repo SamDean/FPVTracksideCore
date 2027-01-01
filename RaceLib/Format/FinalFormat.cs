@@ -63,16 +63,7 @@ namespace RaceLib.Format
                     maxPilotsPerRace = (int)Math.Ceiling((float)pilotsRemaining / (heats - raceIndex));
                 }
 
-                Channel c = pilot.GetChannelInRound(lastRoundRaces, plan.CallingRound);
-                BandType bandType = BandType.Analogue;
-                if (c != null)
-                {
-                    bandType = c.Band.GetBandType();
-                }
-                if (!race.IsFrequencyFree(c))
-                {
-                    c = RaceManager.GetFreeChannel(race, bandType, plan.Channels);
-                }
+                Channel c = FreeChannelFor(pilot, race, lastRoundRaces, plan);
 
                 race.SetPilot(db, c, pilot);
                 pilotsRemaining--;

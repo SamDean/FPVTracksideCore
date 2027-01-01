@@ -165,6 +165,13 @@ All paths are under `/api/v1`. **W** = changes data.
 | `PATCH /rounds/{id}` | W | Give the round a custom name |
 | `DELETE /rounds/{id}` | W | Delete a round (unrun races go with it; finished ones are kept) |
 | `GET /rounds/{id}/races` | | The round's races |
+| `POST /rounds/{id}/next` | W | Make the round after it: `{"how": "Shuffle"}`, or `Copy`, `Ordered`, `Seeded` (with `pilots`, best first), `Final`, `Continue`. `leftOut` names pilots no channel was free for |
+| `POST /rounds/{id}/fill` | W | Put the pilots who aren't in the round yet in races |
+| `GET /rounds/formats` | | The built-in, script and spreadsheet formats |
+| `POST /rounds/{id}/format` | W | Start one: `{"format": "DoubleElimination", "pilots": [top seed first…]}`. Its next rounds are made as results come in |
+| `GET /rounds/{id}/totals` | | Totals over the rounds. `?by=` Points, BestLaps, EventLaps, RaceTime, LapCount or PackCount |
+| `PUT /rounds/{id}/totals` | W | `{"by": "Points"}` chooses what the stage shows |
+| `PUT /races/{id}/pilots/{pilot}/result` | W | Set a result by hand: `{"position": 1}` or `{"dnf": true}` |
 
 ### Races
 | | | |

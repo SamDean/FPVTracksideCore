@@ -43,17 +43,7 @@ namespace RaceLib.Format
             foreach (Pilot pilot in pilots)
             {
                 Race race = races[raceIndex];
-                BandType bandType = BandType.Analogue;
-                Channel c = pilot.GetChannelInRound(lastRoundRaces, plan.CallingRound);
-                if (c != null)
-                {
-                    bandType = c.Band.GetBandType();
-                }
-
-                if (!race.IsFrequencyFree(c))
-                {
-                    c = RaceManager.GetFreeChannel(race, bandType, plan.Channels);
-                }
+                Channel c = FreeChannelFor(pilot, race, lastRoundRaces, plan);
 
                 if (c != null)
                 {

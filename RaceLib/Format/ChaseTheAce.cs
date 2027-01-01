@@ -21,9 +21,16 @@ namespace RaceLib.Format
         public override IEnumerable<Race> GenerateRound(IDatabase db, IEnumerable<Race> preExisting, Round newRound, RoundPlan plan)
         {
             if (preExisting.Any())
-                yield break;
+                return [];
 
             Race[] races = RaceManager.GetRaces(Stage).OrderBy(r => r.RoundNumber).ThenBy(r => r.RaceOrder).ToArray();
+
+            if (!races.Any())
+            {
+                plan.Pilots = plan.Pilots.Take(EventManager.GetMaxPilotsPerRace()).ToArray();
+                plan.NumberOfRaces = 1;
+                return new TopFormat(EventManager, Stage).GenerateRound(db, preExisting, newRound, plan);
+            }
 
             Dictionary<Pilot, int> wins = new Dictionary<Pilot, int>();
             foreach (Race r in races)
@@ -33,15 +40,13 @@ namespace RaceLib.Format
                     int position = EventManager.ResultManager.GetPosition(r, p);
                     if (position == 1)
                     {
-                        wins.SetValue(p, position);
+                        wins[p] = wins.GetValueOrDefault(p) + 1;
                         break;
                     }
                 }
             }
 
-            int mostWins = wins.Values.Max();
-
-            if (mostWins < Limit)
+            if (wins.Values.DefaultIfEmpty().Max() < Limit)
             {
                 Race race = races.LastOrDefault();
                 Race newRace = race.Clone();
@@ -49,8 +54,9 @@ namespace RaceLib.Format
                 newRace.Round = newRound;
                 newRace.RaceNumber = 1;
 
-                yield return newRace;
+                return [newRace];
             }
+            return [];
         }
 
         public static bool CanGenerate(RaceManager raceManager, Round round)

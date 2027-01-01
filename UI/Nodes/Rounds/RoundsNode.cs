@@ -223,8 +223,7 @@ namespace UI.Nodes.Rounds
             eventXNode.ChangeChannels += GenerateChangeChannels;
             eventXNode.Finals += GenerateFinal;
             eventXNode.AddStage += GenerateRoundStage;
-            eventXNode.AddSheetFormatRound += AddSheetFormatRound;
-            eventXNode.AddScriptFormatRound += AddScriptFormatRound;
+            eventXNode.ContinueStage += ContinueStage;
             eventXNode.SumPoints += AddSumPoints;
             eventXNode.Times += AddTimeSummary;
             eventXNode.LapCounts += AddLapCount;
@@ -234,23 +233,10 @@ namespace UI.Nodes.Rounds
             eventXNode.NeedsFormatLayout += RequestLayout;
         }
 
-        private void AddScriptFormatRound(Round round)
+        private void ContinueStage(Round round)
         {
-            if (round.Stage == null) return;
-            IEnumerable<Pilot> pilots = EventManager.Event.Pilots;
-            RoundManager.GenerateStageRound(round, round.Stage.StageType, pilots);
+            RoundManager.ContinueStage(round);
             Refresh();
-        }
-
-        private void AddSheetFormatRound(Round round)
-        {
-            RoundSheetFormat roundSheetFormat = EventManager.RoundManager.SheetFormatManager.GetRoundSheetFormat(round);
-
-            if (EventManager.RaceManager.GetRaces(round).Any() && roundSheetFormat != null)
-            {
-                Round newRound = EventManager.RoundManager.GetCreateRound(EventManager.RaceManager.GetMaxRoundNumber(round.EventType) + 1, round.EventType, round.Stage, round.Order);
-                roundSheetFormat.GenerateSingleRound(newRound);
-            }
         }
 
         private void DoRefresh()

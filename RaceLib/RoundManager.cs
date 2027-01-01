@@ -317,9 +317,15 @@ namespace RaceLib
         {
             // Use the stage's next round itself: looking it up again by number with the calling round's event type
             // returns an unrelated round when the types differ (e.g. TimeTrial Round 1 for a stage whose next round is Race Round 1).
-            Round newRound = GetStageRounds(roundFormat.Stage).FirstOrDefault(r => r.Valid && r.Order > callingRound.Order)
+            Round nextRound = GetStageRounds(roundFormat.Stage).FirstOrDefault(r => r.Valid && r.Order > callingRound.Order);
+            Round newRound = nextRound
                 ?? GetCreateRound(RaceManager.GetMaxRoundNumber(callingRound.EventType) + 1, callingRound.EventType, roundFormat.Stage, callingRound.Order);
-            return GenerateFillRound(newRound, roundFormat, roundPlan);
+            IEnumerable<Race> races = GenerateFillRound(newRound, roundFormat, roundPlan);
+
+            // A format that is finished makes no races, and then there is no next round.
+            if (nextRound == null && IsEmpty(newRound))
+                RemoveRound(newRound);
+            return races;
         }
 
         public void GenerateStageRound(Round callingRound, StageTypes stageType, IEnumerable<Pilot> orderedPilots, Action<Stage> onSetup = null)
@@ -714,6 +720,30 @@ namespace RaceLib
             RaceManager.UpdateRaceRoundNumbers();
             OnRoundAdded?.Invoke(newRound);
             return newRaces;
+        }
+
+        // The next round of a stage whose format makes its own rounds. False when there wasn't one to make.
+        public bool ContinueStage(Round lastRound)
+        {
+            if (lastRound.Stage == null || !lastRound.Stage.GeneratesRounds || IsEmpty(lastRound))
+                return false;
+
+            int before = RaceManager.Races.Length;
+            if (lastRound.Stage.HasSheetFormat)
+            {
+                RoundSheetFormat sheet = SheetFormatManager.GetRoundSheetFormat(lastRound);
+                if (sheet == null)
+                    return false;
+
+                Round next = GetCreateRound(RaceManager.GetMaxRoundNumber(lastRound.EventType) + 1, lastRound.EventType, lastRound.Stage, lastRound.Order);
+                sheet.GenerateSingleRound(next);
+            }
+            // The formats take the pilots out of a round that is there already.
+            else if (!GetStageRounds(lastRound.Stage).Any(r => r.Order > lastRound.Order && !IsEmpty(r)))
+            {
+                GenerateStageRound(lastRound, lastRound.Stage.StageType, Event.Pilots);
+            }
+            return RaceManager.Races.Length > before;
         }
 
         public void GenerateFinal(Round callingRound)

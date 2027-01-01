@@ -40,7 +40,7 @@ namespace RaceLib.Format
             Round lastRound = EventManager.RoundManager.PreviousRound(newRound);
 
             // If we're the first round just fill with auto.
-            if (lastRound == null)
+            if (lastRound == null || EventManager.RoundManager.IsEmpty(lastRound))
             {
                 AutoFormat autoFormat = new AutoFormat(EventManager, Stage);
                 return autoFormat.GenerateRound(db, preExisting, newRound, plan);

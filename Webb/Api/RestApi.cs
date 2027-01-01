@@ -358,6 +358,7 @@ namespace Webb.Api
                 "Same as pressing Stop: ends the race (or cancels a start countdown) and stops the video recording.");
             Write("POST", "race-control/cancel", "Race control", "Cancel a start countdown", null, typeof(RaceControlDto), r => RaceAction(r, () => RaceManager.CancelRaceStart(false), "no start is counting down"));
 
+            RegisterRounds();
             RegisterStages();
             RegisterSync();
             RegisterTraining();
@@ -1366,17 +1367,20 @@ namespace Webb.Api
 
         private RoundDto ToDto(Round round)
         {
-            return new RoundDto
-            {
-                Id = round.ID,
-                Number = round.RoundNumber,
-                Name = round.Name,
-                EventType = round.EventType.ToString(),
-                Order = round.Order,
-                Stage = round.Stage?.Name,
-                ExternalId = round.ExternalID,
-                RaceCount = RaceManager.GetRaces(round).Length,
-            };
+            return Fill(new RoundDto(), round);
+        }
+
+        private T Fill<T>(T dto, Round round) where T : RoundDto
+        {
+            dto.Id = round.ID;
+            dto.Number = round.RoundNumber;
+            dto.Name = round.Name;
+            dto.EventType = round.EventType.ToString();
+            dto.Order = round.Order;
+            dto.Stage = round.Stage?.Name;
+            dto.ExternalId = round.ExternalID;
+            dto.RaceCount = RaceManager.GetRaces(round).Length;
+            return dto;
         }
 
         private T Fill<T>(T dto, Race race) where T : RaceSummaryDto
