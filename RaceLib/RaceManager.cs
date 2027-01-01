@@ -619,6 +619,7 @@ namespace RaceLib
         public bool PreRaceStart()
         {
             PreRaceStartDelay = true;
+            StartProblem = null;
 
             OnRacePreStart?.Invoke(CurrentRace);
 
@@ -839,8 +840,14 @@ namespace RaceLib
             }
         }
 
+        // Why the last start failed once it had begun. Null when it didn't.
+        public string StartProblem { get; private set; }
+
         public bool CancelRaceStart(bool failure)
         {
+            if (failure)
+                StartProblem = TimingSystemManager.Connected ? "The timer didn't answer" : "The timer isn't connected";
+
             if (PreRaceStartDelay)
             {
                 Logger.RaceLog.LogCall(this);

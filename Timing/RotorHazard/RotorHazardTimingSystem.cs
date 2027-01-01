@@ -70,7 +70,8 @@ namespace Timing.RotorHazard
 
         private TimeSpan serverDifferential;
 
-        public TimeSpan Monotonic { get { return TimeSpan.FromMilliseconds(Environment.TickCount64); } }
+        // Environment.TickCount64 only moves every 15 ms or so on Windows.
+        public TimeSpan Monotonic { get { return System.Diagnostics.Stopwatch.GetElapsedTime(0); } }
 
         private DateTime serverEpoch
         {
@@ -274,8 +275,23 @@ namespace Timing.RotorHazard
                         }
                     };
 
+                    // Laps are lost until it's back, so don't wait for the heartbeat to be missed.
+                    newSocket.OnDisconnected += (object sender, string reason) =>
+                    {
+                        if (socket == newSocket)
+                        {
+                            connected = false;
+                            Logger.TimingLog.Log(this, "Connection lost: " + reason);
+                        }
+                    };
+
                     lastBeatTime = DateTime.Now;
-                    newSocket.ConnectAsync();
+                    newSocket.ConnectAsync().ContinueWith(attempt =>
+                    {
+                        Logger.TimingLog.Log(this, "Can't connect: " + attempt.Exception.GetBaseException().Message);
+                        if (!reponseWaiter.IsDisposed)
+                            reponseWaiter.Set();
+                    }, TaskContinuationOptions.OnlyOnFaulted);
                     reponseWaiter.WaitOne(TimeOut);
                     result = connected;
                 }
@@ -464,7 +480,8 @@ namespace Timing.RotorHazard
 
                 ServerTimeSample piTimeSample = new ServerTimeSample()
                 {
-                    Differential = TimeSpan.FromSeconds(time) - responseTime - oneway,
+                    // The server read its clock half way through, so that long before the answer got here.
+                    Differential = TimeSpan.FromSeconds(time) - (responseTime - oneway),
                     Response = delay
                 };
 
@@ -480,13 +497,8 @@ namespace Timing.RotorHazard
                     }
                     else
                     {
-                        double[] orderedSeconds = serverTimeSamples.OrderBy(x => x.Response)
-                                                                    .Select(x => x.Differential.TotalSeconds)
-                                                                    .ToArray();
-
-                        double median = orderedSeconds.Skip(orderedSeconds.Length / 2).First();
-
-                        serverDifferential = TimeSpan.FromSeconds(median);
+                        // The quickest answer leaves the least room for error.
+                        serverDifferential = serverTimeSamples.OrderBy(x => x.Response).First().Differential;
                         Logger.TimingLog.Log(this, "Server Differential " + serverDifferential.TotalSeconds + " Epoch " + serverEpoch);
 
                         responseWait.Set();

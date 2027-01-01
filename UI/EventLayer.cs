@@ -974,10 +974,16 @@ namespace UI
             return StartRace(false);
         }
 
+        public string StartProblem { get; private set; }
+
         public bool StartRace(bool ignoreMax)
         {
+            StartProblem = null;
             if (!EventManager.RaceManager.CanRunRace)
+            {
+                StartProblem = EventManager.RaceManager.HasPilots ? "this race has been run, or is running" : "there is nobody in the race";
                 return false;
+            }
             
             Race race = EventManager.RaceManager.CurrentRace;
             if (race == null)
@@ -989,10 +995,12 @@ namespace UI
                 if (EventManager.RaceManager.TimingSystemManager.MaxPilots == 0)
                 {
                     message = "No timing systems have been setup";
+                    StartProblem = "no timer is set up";
                 }
                 else
                 {
                     message = "There are " + race.PilotCount + " pilots in the race. \nBut the Primary Timing System supports only " + EventManager.RaceManager.TimingSystemManager.MaxPilots;
+                    StartProblem = "there are " + race.PilotCount + " pilots in the race, but the timer can time only " + EventManager.RaceManager.TimingSystemManager.MaxPilots;
                 }
 
                 Popuper.PopupConfirmation(message,
@@ -1001,10 +1009,14 @@ namespace UI
             }
 
             if (workQueueStartStopRace.QueueLength > 0)
+            {
+                StartProblem = "the last start or stop isn't finished; try again in a moment";
                 return false;
+            }
 
             if (LowDiskSpace())
             {
+                StartProblem = "the disk is nearly full (less than 1 GB left)";
                 Popuper.PopupMessage("Race Start Cancelled. Low on disk space (< 1gb)");
                 return false;
             }

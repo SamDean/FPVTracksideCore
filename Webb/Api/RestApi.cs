@@ -1191,6 +1191,7 @@ namespace Webb.Api
                 RaceControlEnabled = MayControlRaces(r),
                 ElapsedSeconds = state == "running" ? Math.Round(RaceManager.ElapsedTime.TotalSeconds, 3) : 0,
                 PausedSeconds = current != null ? Math.Round(current.TotalPausedTime.TotalSeconds, 3) : 0,
+                StartProblem = state == "ready" ? RaceManager.StartProblem : null,
                 CrashedOut = RaceManager.CrashedPilots.Select(p => p.ID).ToList(),
                 CurrentRace = current != null ? ToSummary(current) : null,
                 NextRace = next != null ? ToSummary(next) : null,
@@ -1258,10 +1259,12 @@ namespace Webb.Api
                 throw ApiException.Conflict("the race is already running");
             if (current.Ended)
                 throw ApiException.Conflict("the selected race has already been run; reset it first");
-            if (r.BodyAs<StartRaceRequest>().VideoCheck && app != null)
+            StartRaceRequest body = r.BodyAs<StartRaceRequest>();
+            if (body.VideoCheck && app != null)
                 app.StartRaceWithVideoCheck();
-            else if (!raceControl.StartRace())
-                throw ApiException.Conflict("FPVTrackside refused to start the race");
+            else if (!raceControl.StartRace(body.IgnoreTimerLimit))
+                throw new ApiException(409, RaceManager.TimingSystemManager.MaxPilots > 0 && RaceManager.TimingSystemManager.MaxPilots < current.PilotCount && !body.IgnoreTimerLimit ? "timer_limit" : "conflict",
+                    "FPVTrackside can't start the race: " + (raceControl.StartProblem ?? "it gave no reason"));
             Log("race started " + current.RaceName);
             return RaceControlState(r);
         }

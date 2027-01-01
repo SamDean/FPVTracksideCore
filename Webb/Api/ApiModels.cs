@@ -228,6 +228,7 @@ namespace Webb.Api
         [Doc("Whether a start would be accepted now.")] public bool CanStart { get; set; }
         [Doc("Whether race start/stop over HTTP is switched on in FPVTrackside's settings.")] public bool RaceControlEnabled { get; set; }
         [Doc("Seconds the current race has been running (0 if it isn't).")] public double ElapsedSeconds { get; set; }
+        [Doc("Why the last start of this race failed after the countdown began, or null. Gone once it is started again.")] public string StartProblem { get; set; }
         [Doc("Seconds the current race has been stopped for in all, when it was resumed.")] public double PausedSeconds { get; set; }
         [Doc("Pilots who are out of the current race: marked in FPVTrackside, or noticed by it when their video is lost.")] public List<Guid> CrashedOut { get; set; }
         [Doc("The selected race, or null.")] public RaceSummaryDto CurrentRace { get; set; }
@@ -397,6 +398,7 @@ namespace Webb.Api
     public class StartRaceRequest
     {
         [Doc("Show the video-check scene first, as the Start button does when \"Auto race start video check\" is on.")] public bool VideoCheck { get; set; }
+        [Doc("Start even with more pilots than the timer can time. Without it that is refused with the code `timer_limit`.")] public bool IgnoreTimerLimit { get; set; }
     }
 
     [Doc("The race to select in FPVTrackside.")]
