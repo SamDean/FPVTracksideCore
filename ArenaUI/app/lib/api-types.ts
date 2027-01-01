@@ -170,4 +170,20 @@ export interface LiveVideo {
   /** 0 while the video server starts. */
   port: number
   channels: ChannelVideo[]
+  /** Only when asked for, and only for an admin. */
+  cameras?: CameraState[] | null
+}
+
+/** `key` is the camera's place in the cameras settings list. */
+export interface CameraState {
+  key: number
+  name: string
+  path: string | null
+  connected: boolean
+  recording: boolean
+  width: number
+  height: number
+  frameRate: number
+  /** The picture arrives the right way up, but still has to be mirrored. */
+  mirrored: boolean
 }

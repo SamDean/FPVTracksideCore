@@ -86,7 +86,7 @@ namespace UI
                         Key = key,
                         Name = config.ToStringUnique(configs),
                         Path = source == null ? null : live.PathOf(source),
-                        Connected = source?.Connected == true,
+                        Connected = source?.HasPicture == true,
                         Recording = source?.Recording == true,
                         Width = source?.FrameWidth ?? 0,
                         Height = source?.FrameHeight ?? 0,

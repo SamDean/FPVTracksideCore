@@ -15,9 +15,9 @@ export interface Field {
 export interface FieldGroup { name: string, summary: string, lockedWhileRacing: boolean, fields: Field[] }
 export type Values = Record<string, unknown>
 export interface ListType { name: string, label: string, canTest: boolean, defaults: Values, fields: Field[] }
-export interface ListInfo { name: string, summary: string, canAdd: boolean, needsRestart: boolean, lockedWhileRacing: boolean, types: ListType[] }
-/** `key` is which saved item this is. A new one has none until it is saved. */
-export interface ListItem { key?: number, type: string, title: string, values: Values }
+export interface ListInfo { name: string, summary: string, canAdd: boolean, addsFromAvailable?: boolean, needsRestart: boolean, lockedWhileRacing: boolean, types: ListType[] }
+/** `key` is which saved item this is. A new one has none until it is saved, and `from` when it was found on the PC. */
+export interface ListItem { key?: number, from?: string | null, type: string, title: string, values: Values }
 export interface ListData { revision: string, items: ListItem[] }
 export interface Command { name: string, group: string, summary: string, raceControl: boolean }
 
@@ -210,6 +210,12 @@ export function secretsTiedTo(name: string, fields: Field[], values: Values): Fi
   return ADDRESSES.includes(name.toLowerCase()) ? fields.filter(item => values[item.name] === MASK) : []
 }
 
+/** One of something isn't "seconds". */
+export function unitFor(unit: string | undefined, amount: unknown): string {
+  if (!unit || Number(amount) !== 1 || !/^[a-z]+s$/i.test(unit)) return unit ?? ''
+  return unit === 'passes' ? 'pass' : unit.slice(0, -1)
+}
+
 // ───────────────────────── search ─────────────────────────
 
 export interface Hit {
@@ -253,7 +259,7 @@ export function find(text: string, hits: Hit[], most = 30): Hit[] {
       score += best
       if (best) found++
     }
-    return { hit, found, score: score - tiers[0]!.length * 0.1, i }
+    return { hit, found, score: score - tiers[0]!.filter(word => !IGNORED.has(word)).length * 0.1, i }
   }).filter(({ found }) => found)
   const reached = Math.max(0, ...scored.map(({ found }) => found))
   return scored.filter(({ found }) => found === reached).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, most).map(({ hit }) => hit)

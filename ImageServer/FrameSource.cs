@@ -76,6 +76,9 @@ namespace ImageServer
 
         public virtual bool Connected { get; protected set; }
 
+        // False while it only shows a stand-in, such as a test card.
+        public virtual bool HasPicture { get { return Connected; } }
+
         public bool IsDisposed { get; private set; }
 
         public virtual bool IsVisible { get; set; }

@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { CHOICES } from '~/data/settings-map'
-import { type Field, fromText, inWords, keyFor, kindOf, MASK, same, type Shortcut, shortcutText, toText } from '~/lib/settings'
+import { type Field, fromText, inWords, keyFor, kindOf, MASK, same, type Shortcut, shortcutText, toText, unitFor } from '~/lib/settings'
 
 // The control for one setting, whatever its type. Saves a choice at once and typing when it is finished.
-const props = defineProps<{ id: string, field: Field, value: unknown, label: string, unit?: string, disabled?: boolean }>()
+const props = defineProps<{ id: string, field: Field, value: unknown, label: string, unit?: string, disabled?: boolean, offers?: string[] }>()
 const emit = defineEmits<{ change: [value: unknown] }>()
 
 const kind = computed(() => kindOf(props.field, props.value))
@@ -13,6 +13,24 @@ const problem = ref<string | null>(null)
 const listening = ref(false)
 const shown = computed(() => typing.value ?? toText(kind.value, props.value))
 const choices = computed(() => (props.field.values ?? []).map(value => ({ value, label: CHOICES[value] ?? value })))
+
+/** Offered choices can't cover everything, such as a port that isn't plugged in yet. */
+const OTHER = ' other'
+const typesIt = ref(false)
+const offered = computed(() => {
+  const now = toText(kind.value, props.value)
+  return [...[...new Set([...props.offers ?? [], now].filter(Boolean))].map(value => ({ value, label: value })), { value: OTHER, label: 'Type it in' }]
+})
+async function choose(picked: string): Promise<void> {
+  if (picked === OTHER) {
+    typesIt.value = true
+    await nextTick()
+    document.getElementById(props.id)?.focus()
+    return
+  }
+  const next = fromText(kind.value, picked, props.value, props.field.type)
+  if ('value' in next) emit('change', next.value)
+}
 
 // Once it is saved, the box shows what FPVTrackside made of it.
 watch(() => props.value, (value) => {
@@ -64,6 +82,10 @@ function press(event: KeyboardEvent): void {
     <p v-else-if="kind === 'fixed'" :id="id" tabindex="-1" class="py-1.5 wrap-anywhere text-toned">
       {{ inWords(field, value) }}
     </p>
+    <div v-else-if="offers?.length && !typesIt" class="flex items-center gap-2">
+      <USelect :id="id" :model-value="shown" :items="offered" placeholder="Not set" :aria-label="label" :aria-describedby="`${id}-text`" :disabled="disabled" size="xl" class="min-w-0 grow" @update:model-value="choose(String($event))" />
+      <span v-if="unit" class="text-toned">{{ unitFor(unit, shown) }}</span>
+    </div>
     <div v-else class="flex items-center gap-2">
       <input
         :id="id" class="box min-w-0" :class="kind === 'whole' || kind === 'number' || kind === 'time' ? 'w-24' : 'grow'"
@@ -71,7 +93,7 @@ function press(event: KeyboardEvent): void {
         autocomplete="off" spellcheck="false" :value="shown" :placeholder="kind === 'secret' && value === MASK ? 'Saved. Type a new one' : 'Not set'" :aria-label="label" :aria-describedby="`${id}-text`" :aria-invalid="!!problem" :disabled="disabled"
         @input="typed" @blur="finish" @keydown.enter="finish" @keydown.esc="discard"
       >
-      <span v-if="unit" class="text-toned">{{ unit }}</span>
+      <span v-if="unit" class="text-toned">{{ unitFor(unit, shown) }}</span>
       <button v-if="kind === 'secret' && value === MASK" type="button" class="box" :disabled="disabled" :aria-label="`Forget the saved ${label}`" @click="emit('change', '')">
         Forget
       </button>

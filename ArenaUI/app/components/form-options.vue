@@ -4,9 +4,9 @@ import type { Form } from '~/composables/use-settings'
 import type { Option } from '~/lib/settings'
 
 // Settings on a page: the everyday ones, then the rare ones under Advanced.
-const props = defineProps<{ options: Option[], formFor: (option: Option) => Form }>()
+const props = defineProps<{ options: Option[], formFor: (option: Option) => Form, offers?: Record<string, string[] | undefined> }>()
 const emit = defineEmits<{ change: [form: Form, option: Option, value: unknown] }>()
-const { marks, held, restarts, lockOn } = useSettings()
+const { marks, held, restarts, lockOn, suggestions, readSuggestions } = useSettings()
 const route = useRoute()
 const question = shallowRef<Question | null>(null)
 
@@ -22,6 +22,9 @@ watch(() => route.query.option, (wanted) => {
   if (String(wanted).startsWith('command/') || rare.value.some(({ option, id }) => option.id === wanted || id === wanted)) open.value = true
 }, { immediate: true })
 
+watch(() => props.options.map(option => option.field.name).join(), names => void readSuggestions(names.split(',')), { immediate: true })
+const offersFor = ({ option: { field } }: Row): string[] | undefined => props.offers?.[field.name] ?? suggestions(field.name)
+
 /** The password is asked for just below the address that changed last. */
 const asksAfter = ({ form, option }: Row): boolean => Object.keys(held[form.id] ?? {}).at(-1) === option.field.name
 
@@ -36,7 +39,7 @@ const valueOf = ({ form, option: { field } }: Row): unknown => held[form.id] && 
 <template>
   <div>
     <template v-for="row in everyday" :key="row.id">
-      <OptionRow :id="row.id" :option="row.option" :value="valueOf(row)" :mark="marks[row.id]" :locked="lockOn(row.form, row.option.field)" :waiting="row.id in restarts" @change="change(row, $event)" />
+      <OptionRow :id="row.id" :option="row.option" :value="valueOf(row)" :offers="offersFor(row)" :mark="marks[row.id]" :locked="lockOn(row.form, row.option.field)" :waiting="row.id in restarts" @change="change(row, $event)" />
       <PasswordAgain v-if="asksAfter(row)" :form="row.form" />
     </template>
     <details v-if="rare.length || $slots.default" class="mt-2" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
@@ -44,7 +47,7 @@ const valueOf = ({ form, option: { field } }: Row): unknown => held[form.id] && 
         Advanced<span v-if="rare.length"> ({{ rare.length }})</span>
       </summary>
       <template v-for="row in rare" :key="row.id">
-        <OptionRow :id="row.id" :option="row.option" :value="valueOf(row)" :mark="marks[row.id]" :locked="lockOn(row.form, row.option.field)" :waiting="row.id in restarts" @change="change(row, $event)" />
+        <OptionRow :id="row.id" :option="row.option" :value="valueOf(row)" :offers="offersFor(row)" :mark="marks[row.id]" :locked="lockOn(row.form, row.option.field)" :waiting="row.id in restarts" @change="change(row, $event)" />
         <PasswordAgain v-if="asksAfter(row)" :form="row.form" />
       </template>
       <slot />

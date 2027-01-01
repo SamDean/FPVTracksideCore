@@ -21,6 +21,8 @@ namespace FfmpegMediaPlatform
                 && (parsed.Host == "0.0.0.0" || parsed.Host == "127.0.0.1" || parsed.Host == "localhost");
         }
 
+        public override bool HasPicture { get { return Connected && DateTime.UtcNow - lastFrameTime < FrameHoldDuration; } }
+
         public override IEnumerable<Mode> GetModes()
         {
             return new[]

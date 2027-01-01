@@ -1,4 +1,6 @@
-import { startLiveVideo } from '~/lib/live-video'
+import type { ShallowRef } from 'vue'
+import type { CameraState } from '~/lib/api-types'
+import { type Camera, startLiveVideo, type Wanted } from '~/lib/live-video'
 
 // Live pilot video, one picture per channel. Anything can supply it by calling `setVideo`.
 
@@ -55,6 +57,17 @@ export function setVideo(channelId: string, stream: MediaStream | null, options:
   if (source) feeds.set(channelId, { element: source.element, crop: WHOLE, flipX: false, flipY: false, ...options })
 }
 
+const cameras: ShallowRef<CameraState[]> = shallowRef([])
+const settingUp = ref(false)
+let lookAgain = (): void => {}
+
+/** Every camera and its state, for as long as the page that sets them up is open. Only an admin may ask. */
+export function useCameras(): { cameras: ShallowRef<CameraState[]>, lookAgain: () => void } {
+  settingUp.value = true
+  onScopeDispose(() => settingUp.value = false)
+  return { cameras, lookAgain: () => lookAgain() }
+}
+
 let watching = false
 
 /** Ask per screen: a channel without a picture, or whose picture stopped for 2 s, shows its timing board. */
@@ -69,13 +82,46 @@ export function useVideo(): { videoFor: (channelId: string) => VideoFeed | null 
         else live.delete(channelId)
       }
     }, 250)
-    if (import.meta.dev && new URLSearchParams(location.search).has('testvideo')) startTestVideo()
+    const test = import.meta.dev ? new URLSearchParams(location.search).get('testvideo') : null
+    if (test && test !== 'cameras') startTestVideo()
     else {
       const route = useRouter().currentRoute
-      startLiveVideo(setVideo, () => !document.hidden && route.value.path === '/')
+      const { connection } = useFeed()
+      const wanted = (): Wanted => {
+        // Pictures outlast a moment without an answer, so only a known lack of an event stops them.
+        if (document.hidden || connection.value === 'no-event' || connection.value === 'connecting') return null
+        return settingUp.value ? 'cameras' : route.value.path === '/' ? 'channels' : null
+      }
+      lookAgain = startLiveVideo(setVideo, next => cameras.value = next, wanted, test ? testCamera : undefined)
+      watch(wanted, () => lookAgain())
     }
   }
   return { videoFor: (channelId: string): VideoFeed | null => live.has(channelId) ? feeds.get(channelId) ?? null : null }
+}
+
+/** Dev only. With `?testvideo=cameras`, a camera whose path has `4x2` in it shows eight moving test cards, and `-5` after it counts from 5. */
+async function testCamera(url: string, camera: Camera): Promise<void> {
+  const [, columns = 1, rows = 1, first = 1] = /(\d)x(\d)-(\d+)/.exec(url)?.map(Number) ?? []
+  const canvas = document.createElement('canvas')
+  canvas.width = 1280
+  canvas.height = 720
+  const context = canvas.getContext('2d')!
+  const width = 1280 / columns
+  const height = 720 / rows
+  const timer = setInterval(() => {
+    if (camera.failed || camera.connection.signalingState === 'closed') return clearInterval(timer)
+    for (let i = 0; i < columns * rows; i++) {
+      const x = (i % columns) * width
+      const y = Math.floor(i / columns) * height
+      context.fillStyle = `hsl(${(i + first) * 47} 35% 30%)`
+      context.fillRect(x, y, width, height)
+      context.fillStyle = '#ffffff'
+      context.fillRect(x + (performance.now() / 1000 * 90) % (width * 0.9), y + height * 0.75, width * 0.1, height * 0.08)
+      context.font = `700 ${Math.min(height * 0.3, width * 0.22)}px sans-serif`
+      context.fillText(`CAM ${i + first}`, x + width * 0.12, y + height * 0.55)
+    }
+  }, 33)
+  camera.stream = canvas.captureStream(30)
 }
 
 /**

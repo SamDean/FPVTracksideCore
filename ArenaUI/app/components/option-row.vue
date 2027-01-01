@@ -3,7 +3,7 @@ import { inWords, isChanged, lookUp, type Option, usualFor } from '~/lib/setting
 import type { Mark } from '~/composables/use-settings'
 
 // One setting: its name, a sentence, the control, and how the last change went.
-const props = defineProps<{ option: Option, id: string, value: unknown, mark?: Mark, locked?: string | null, waiting?: boolean }>()
+const props = defineProps<{ option: Option, id: string, value: unknown, mark?: Mark, locked?: string | null, waiting?: boolean, offers?: string[] }>()
 const emit = defineEmits<{ change: [value: unknown] }>()
 const route = useRoute()
 const lit = computed(() => route.query.option === props.option.id || route.query.option === props.id)
@@ -41,7 +41,7 @@ const see = computed(() => {
       </p>
     </div>
     <div class="min-w-0">
-      <OptionField :id="id" :field="option.field" :value="value" :label="option.name" :unit="option.entry.unit" :disabled="!!locked" @change="emit('change', $event)" />
+      <OptionField :id="id" :field="option.field" :value="value" :label="option.name" :unit="option.entry.unit" :offers="offers" :disabled="!!locked" @change="emit('change', $event)" />
       <SaveMark :mark="mark" />
     </div>
   </div>

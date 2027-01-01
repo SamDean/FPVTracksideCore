@@ -58,7 +58,7 @@ async function send(method: string, url: string, body?: unknown, onHeaders?: (he
 }
 
 export const api = {
-  get: async <T>(path: string, onHeaders?: (headers: Headers) => void): Promise<T> => await send('GET', `/api/v1/${path}`, undefined, onHeaders) as T,
+  get: async <T>(path: string, onHeaders?: (headers: Headers) => void, timeoutMs?: number): Promise<T> => await send('GET', `/api/v1/${path}`, undefined, onHeaders, timeoutMs) as T,
   write: async <T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown = {}, timeoutMs?: number): Promise<T> => await send(method, `/api/v1/${path}`, body, undefined, timeoutMs) as T,
   /** The event file the results page reads. The only place the app publishes its channel colours. */
   channelColors: async (eventId: string): Promise<string[] | null> => {

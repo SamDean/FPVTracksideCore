@@ -24,6 +24,8 @@ export interface Section {
   words?: string
   options: Entry[]
   /** Something other than a form that this section shows. */
+  /** Needs the whole width of the window. */
+  wide?: boolean
   panel?: 'channels' | 'sharing' | 'people' | 'obs' | 'desktop'
   /** A settings list shown here. */
   list?: string
@@ -203,6 +205,31 @@ export const GROUPS: Group[] = [
     id: 'video',
     name: 'Video',
     sections: [
+      {
+        id: 'cameras',
+        name: 'Cameras',
+        text: 'What is plugged in, and which pilot is in which part of each picture.',
+        words: 'camera capture card usb hdmi receiver rtmp video input source device picture feed divide split quad multiview plug webcam',
+        list: 'cameras',
+        wide: true,
+        related: ['channels', 'video', 'race-view', 'obs'],
+        options: [
+          o('cameras.videoBounds', 'Who is in the picture', 'Which pilot\'s channel each part of a picture is.', { words: 'assign channel part layout position size' }),
+          o('cameras.splits', 'How the picture is divided', 'One pilot, or several side by side in one picture.', { words: 'split layout grid quad multiview' }),
+          o('cameras.flipMirrored', 'Flip or mirror a camera', 'For a camera hung upside down or seen in a mirror.', { words: 'upside down reverse rotate' }),
+          o('cameras.videoMode', 'Camera resolution', 'The size and speed of the picture FPVTrackside asks the camera for.', { words: 'mode fps frame rate size' }),
+          o('cameras.recordVideoForReplays', 'Record this camera for replays', 'Keeps its picture for every race, to watch again afterwards.', { words: 'recording dvr' }),
+          o('cameras.recordResolution', 'Recording height', 'Lower takes less disk space.', { unit: 'lines', advanced: rare, words: 'resolution' }),
+          o('cameras.recordFrameRate', 'Recording speed', 'How many pictures are kept each second.', { unit: 'a second', advanced: rare, words: 'fps' }),
+          o('cameras.audioDevice', 'Sound to record', 'A microphone or input recorded with the picture.', { advanced: rare, words: 'audio microphone' }),
+          o('cameras.deviceLatency', 'Camera delay', 'How far this picture is behind, to line replays up with the laps.', { unit: 'seconds', advanced: rare, words: 'latency lag' }),
+          o('cameras.channelCoveragePercent', 'How much of each part to show', 'A little under 100 hides the lines between parts.', { unit: '%', advanced: rare, words: 'crop edge border' }),
+          o('cameras.pauseable', 'Rest the camera when nobody is looking', 'Saves work for the PC. The picture takes a moment to come back.', { advanced: rare, words: 'stop feed pause' }),
+          o('cameras.hardwareAcceleration', 'Let the graphics card help', 'Turn this off if the picture is broken or green.', { advanced: rare, words: 'gpu decode' }),
+          o('cameras.anyUSBPort', 'Same camera in any USB socket', 'Finds it by name after it is moved. Leave this off with several cameras of the same kind.', { advanced: rare, words: 'port device' }),
+          o('cameras.uRL', 'Address to send the stream to', 'Starts with rtmp://.', { advanced: rare, words: 'rtmp obs stream network' }),
+        ],
+      },
       {
         id: 'video',
         name: 'Recordings and lost video',
@@ -596,6 +623,7 @@ export const HOMES: Record<string, string> = {
   'points': 'points',
   'keyboard-shortcuts': 'shortcuts',
   'timing': 'timers',
+  'cameras': 'cameras',
   'sounds': 'sounds',
   'game-types': 'games',
   'export-columns': 'exports',

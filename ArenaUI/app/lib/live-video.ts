@@ -1,5 +1,5 @@
 import { api, ApiError } from './api'
-import type { LiveVideo } from './api-types'
+import type { CameraState, LiveVideo } from './api-types'
 import type { VideoFeed } from '~/composables/use-video'
 
 // Plays FPVTrackside's cameras over WebRTC. Each camera is one connection, however many
@@ -7,13 +7,18 @@ import type { VideoFeed } from '~/composables/use-video'
 
 type SetVideo = (channelId: string, stream: MediaStream | null, options?: Partial<Omit<VideoFeed, 'element'>>) => void
 
-interface Camera { connection: RTCPeerConnection, stream: MediaStream | null, failed: boolean }
+/** What the open page shows: pilots' pictures, every camera, or nothing. */
+export type Wanted = 'channels' | 'cameras' | null
+
+export interface Camera { connection: RTCPeerConnection, stream: MediaStream | null, failed: boolean }
 
 // The app stops cameras 15 s after the last request.
 const ASK_MS = 4000
 const ANSWER_TIMEOUT_MS = 5000
 
-async function connect(url: string, camera: Camera): Promise<void> {
+export type Connect = (url: string, camera: Camera) => Promise<void>
+
+async function connectTo(url: string, camera: Camera): Promise<void> {
   const { connection } = camera
   connection.addEventListener('track', (event) => {
     // Show each frame as it arrives. Smoothing would add delay.
@@ -45,8 +50,11 @@ async function connect(url: string, camera: Camera): Promise<void> {
   await connection.setRemoteDescription({ type: 'answer', sdp: await response.text() })
 }
 
-/** Keeps every channel's picture up to date while `wanted` says so. Runs for the life of the page. */
-export function startLiveVideo(setVideo: SetVideo, wanted: () => boolean): void {
+/** The name a whole camera's picture goes by, beside the channel IDs. */
+export const cameraId = (key: number): string => `camera/${key}`
+
+/** Keeps the pictures `wanted` asks for up to date, for the life of the page. Returns a way to look again at once. */
+export function startLiveVideo(setVideo: SetVideo, setCameras: (cameras: CameraState[]) => void, wanted: () => Wanted, connect: Connect = connectTo): () => void {
   const cameras = new Map<string, Camera>()
   const shown = new Map<string, string>()
 
@@ -57,8 +65,14 @@ export function startLiveVideo(setVideo: SetVideo, wanted: () => boolean): void 
 
   const apply = (video: LiveVideo): void => {
     const urlOf = (path: string): string => `http://${location.hostname}:${video.port}/${path}/whep`
-    const channels = video.port ? video.channels.filter(channel => channel.path) : []
-    const urls = new Set(channels.map(channel => urlOf(channel.path!)))
+    setCameras(video.cameras ?? [])
+    const pictures = !video.port
+      ? []
+      : [
+          ...video.channels.map(({ channelId: id, path, x, y, width, height, mirrored }) => ({ id, path, crop: { x, y, width, height }, flipX: mirrored })),
+          ...(video.cameras ?? []).map(({ key, path, mirrored }) => ({ id: cameraId(key), path, crop: { x: 0, y: 0, width: 1, height: 1 }, flipX: mirrored })),
+        ].filter(picture => picture.path)
+    const urls = new Set(pictures.map(picture => urlOf(picture.path!)))
 
     for (const [url, camera] of cameras) {
       if (camera.failed || !urls.has(url)) drop(url)
@@ -74,31 +88,40 @@ export function startLiveVideo(setVideo: SetVideo, wanted: () => boolean): void 
       })
     }
 
+    // A stream nobody sends yet has a test card, which would pass for a picture.
+    const waiting = new Set((video.cameras ?? []).filter(camera => !camera.connected).map(camera => camera.path))
     const seen = new Set<string>()
-    for (const channel of channels) {
-      const stream = cameras.get(urlOf(channel.path!))?.stream
+    for (const { id, path, crop, flipX } of pictures) {
+      if (waiting.has(path)) continue
+      const stream = cameras.get(urlOf(path!))?.stream
       if (!stream) continue
-      seen.add(channel.channelId)
-      const key = JSON.stringify([stream.id, channel])
-      if (shown.get(channel.channelId) === key) continue
-      shown.set(channel.channelId, key)
-      const { x, y, width, height } = channel
-      setVideo(channel.channelId, stream, { crop: { x, y, width, height }, flipX: channel.mirrored })
+      seen.add(id)
+      const key = JSON.stringify([stream.id, crop, flipX])
+      if (shown.get(id) === key) continue
+      shown.set(id, key)
+      setVideo(id, stream, { crop, flipX })
     }
-    for (const channelId of [...shown.keys()].filter(id => !seen.has(id))) {
-      shown.delete(channelId)
-      setVideo(channelId, null)
+    for (const id of [...shown.keys()].filter(other => !seen.has(other))) {
+      shown.delete(id)
+      setVideo(id, null)
     }
   }
 
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let turn = 0
   const run = async (): Promise<void> => {
+    clearTimeout(timer)
+    const mine = ++turn
     let wait = ASK_MS
     try {
-      if (!wanted()) apply({ port: 0, channels: [] })
+      const what = wanted()
+      if (!what) apply({ port: 0, channels: [] })
       else {
-        apply(await api.get<LiveVideo>('video'))
+        const video = await api.get<LiveVideo>(what === 'cameras' ? 'video?cameras=all' : 'video')
+        if (mine !== turn) return
+        apply(video)
         // Pick up a new camera's picture soon after it connects.
-        if ([...cameras.values()].some(camera => !camera.stream) || !cameras.size) wait = 1000
+        if ([...cameras.values()].some(camera => !camera.stream) || !cameras.size || video.cameras?.some(camera => !camera.connected)) wait = 1000
       }
     }
     catch (error) {
@@ -106,7 +129,8 @@ export function startLiveVideo(setVideo: SetVideo, wanted: () => boolean): void 
       // No cameras without the FPVTrackside window, such as in the API sandbox.
       if (error instanceof ApiError && error.code === 'not_available') wait = 60000
     }
-    setTimeout(() => void run(), wait)
+    if (mine === turn) timer = setTimeout(() => void run(), wait)
   }
   void run()
+  return () => void run()
 }

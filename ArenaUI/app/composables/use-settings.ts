@@ -43,6 +43,8 @@ const problems = reactive<Record<string, string>>({})
 const marks = reactive<Record<string, Mark>>({})
 /** Changed addresses waiting for the password that is sent to them. */
 const held = reactive<Record<string, Values>>({})
+const CHOICE_OF: Record<string, 'voice' | 'comPort'> = { voice: 'voice', comPort: 'comPort', notificationSerialPort: 'comPort' }
+const choices = reactive<Record<string, string[]>>({})
 const undo: ShallowRef<Undo | null> = shallowRef(null)
 const restarts = ref<Record<string, { name: string, before: unknown }>>(remembered())
 const ready = ref(false)
@@ -117,6 +119,17 @@ async function load(): Promise<void> {
   ready.value = true
 }
 
+/** Voices and serial ports on the FPVTrackside PC. Typing one in still works without them. */
+async function readChoices(source: 'voice' | 'comPort'): Promise<void> {
+  const list = lists.value.find(item => item.name === 'timing')
+  await read(`choices/${source}`, async () => {
+    const found = source === 'voice'
+      ? await api.get<Partial<Record<string, string[]>>>('settings/application/choices')
+      : await api.write<Partial<Record<string, string[]>>>('POST', 'settings-lists/timing/choices', { type: list?.types[0]?.name, values: {} })
+    choices[source] = found[source] ?? []
+  })
+}
+
 async function saveGroup(source: string, changes: Values): Promise<void> {
   if (source === 'view') await api.write('PATCH', 'app/view', changes)
   else if (source === 'access') await api.write('PATCH', 'access', changes)
@@ -129,10 +142,16 @@ async function saveGroup(source: string, changes: Values): Promise<void> {
   await readSource(source)
 }
 
+/** Only what differs from the saved item. FPVTrackside keeps the rest as it is. */
+function changesTo({ key, values: next }: ListItem, saved: ListItem[]): Values {
+  const before = key === undefined ? undefined : saved.find(item => item.key === key)?.values
+  return before ? Object.fromEntries(Object.entries(next).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(before[name]))) : next
+}
+
 /** Saves a whole list. If someone else saved it first, tries again on theirs as long as `target` is untouched. */
 async function saveList(name: string, change: (items: ListItem[]) => ListItem[], target?: ListItem): Promise<void> {
   const put = async (from: ListData): Promise<void> => {
-    data[name] = await api.write<ListData>('PUT', `settings-lists/${name}`, { revision: from.revision, items: change(from.items).map(({ key, type, values: sent }) => ({ key, type, values: sent })) })
+    data[name] = await api.write<ListData>('PUT', `settings-lists/${name}`, { revision: from.revision, items: change(from.items).map(item => ({ key: item.key, from: item.from ?? undefined, type: item.type, values: changesTo(item, from.items) })) })
   }
   const before = data[name]!
   try {
@@ -178,6 +197,11 @@ export interface Settings {
   addItem: (list: ListInfo, type: string, title: string, values: Values) => Promise<void>
   removeItem: (list: ListInfo, item: ListItem) => Promise<void>
   moveItem: (list: ListInfo, item: ListItem, by: -1 | 1) => Promise<void>
+  /** Any other change to a list. `back` undoes it, or is null when nothing can. `target` is the item it is about. */
+  changeList: (list: ListInfo, text: string, change: (items: ListItem[]) => ListItem[], back: ((items: ListItem[]) => ListItem[]) | null, target?: ListItem) => Promise<boolean>
+  /** What a text field could be set to, as far as the PC knows. */
+  suggestions: (field: string) => string[] | undefined
+  readSuggestions: (fields: string[]) => Promise<void>
   saveRules: (rules: ObsRule[], text: string) => Promise<void>
   undoLast: () => Promise<void>
   restart: () => Promise<void>
@@ -236,9 +260,9 @@ export function useSettings(): Settings {
     }
   }
 
-  async function editList(list: ListInfo, text: string, work: () => Promise<void>, back: () => Promise<void>): Promise<void> {
+  async function editList(list: ListInfo, text: string, work: () => Promise<void>, back: (() => Promise<void>) | null): Promise<boolean> {
     const before = JSON.stringify(data[list.name]!.items.map(item => item.values))
-    if (!await mark(list.name, work)) return
+    if (!await mark(list.name, work)) return false
     // Items are known by their place in the list, which has just changed.
     for (const kept of [held, marks]) for (const id of Object.keys(kept)) if (id.startsWith(`${list.name}/`)) delete kept[id]
     const note = (): void => {
@@ -248,15 +272,16 @@ export function useSettings(): Settings {
     const { revision } = data[list.name]!
     undo.value = {
       text,
-      async run() {
+      run: back && (async () => {
         undo.value = null
         const checked = async (): Promise<void> => {
           if (data[list.name]!.revision !== revision) throw new ApiError(409, 'conflict', 'This list has changed since, so it can\'t be put back.')
           await back()
         }
         if (await mark(list.name, checked, 'Put back')) note()
-      },
+      }),
     }
+    return true
   }
 
   const swapped = (items: ListItem[], at: number, by: number): ListItem[] => {
@@ -326,16 +351,21 @@ export function useSettings(): Settings {
       await save(form, changes, 'Address', `${form.id}.held`)
       if (marks[`${form.id}.held`]?.state === 'saved') delete held[form.id]
     },
-    addItem: (list, type, title, sent) => editList(list, `${title} added`, () => saveList(list.name, items => [...items, { type, title, values: sent }]), () => saveList(list.name, items => items.slice(0, -1), data[list.name]!.items.at(-1))),
-    removeItem(list, item) {
+    changeList: (list, text, change, back, target) => editList(list, text, () => saveList(list.name, change, target), back && (() => saveList(list.name, back))),
+    suggestions: name => choices[CHOICE_OF[name] ?? ''],
+    async readSuggestions(names) {
+      await Promise.all([...new Set(names.flatMap(name => CHOICE_OF[name] ?? []))].map(readChoices))
+    },
+    addItem: async (list, type, title, sent) => void await editList(list, `${title} added`, () => saveList(list.name, items => [...items, { type, title, values: sent }]), () => saveList(list.name, items => items.slice(0, -1), data[list.name]!.items.at(-1))),
+    async removeItem(list, item) {
       const at = data[list.name]!.items.findIndex(other => other.key === item.key)
       const hidden = Object.values(item.values).includes(MASK)
       const again = { type: item.type, title: item.title, values: Object.fromEntries(Object.entries(item.values).map(([key, value]) => [key, value === MASK ? '' : value])) }
-      return editList(list, `${item.title} removed${hidden ? '. Undo brings it back without its password' : ''}`, () => saveList(list.name, items => items.filter(other => other.key !== item.key), item), () => saveList(list.name, items => [...items.slice(0, at), again, ...items.slice(at)]))
+      await editList(list, `${item.title} removed${hidden ? '. Undo brings it back without its password' : ''}`, () => saveList(list.name, items => items.filter(other => other.key !== item.key), item), () => saveList(list.name, items => [...items.slice(0, at), again, ...items.slice(at)]))
     },
-    moveItem(list, item, by) {
+    async moveItem(list, item, by) {
       const at = data[list.name]!.items.findIndex(other => other.key === item.key)
-      return editList(list, `${item.title} moved`, () => saveList(list.name, items => swapped(items, at, by), item), () => saveList(list.name, items => swapped(items, at + by, -by), data[list.name]!.items[at + by]))
+      await editList(list, `${item.title} moved`, () => saveList(list.name, items => swapped(items, at, by), item), () => saveList(list.name, items => swapped(items, at + by, -by), data[list.name]!.items[at + by]))
     },
     async saveRules(rules: ObsRule[], text: string): Promise<void> {
       const before = values.obs!.rules

@@ -56,7 +56,7 @@ let signature = ''
 let started = false
 let wake: (() => void) | null = null
 const away = ref<string | null>(null)
-const quiet = ref(false)
+const quiet = ref(0)
 let eventText = ''
 let eventReadAt = 0
 
@@ -64,7 +64,7 @@ let eventReadAt = 0
 export const onReload: (() => void)[] = []
 
 /** FPVTrackside isn't expected to answer now, so its silence means nothing. */
-export const isSilent = (): boolean => quiet.value || away.value !== null
+export const isSilent = (): boolean => quiet.value > 0 || away.value !== null
 
 const EVENT_MS = 5000
 const AWAY_MS = 60000
@@ -232,12 +232,12 @@ async function goAway(doing: string, send: () => Promise<unknown>, back: (info: 
 }
 
 async function quietly<T>(send: () => Promise<T>): Promise<T> {
-  quiet.value = true
+  quiet.value++
   try {
     return await send()
   }
   finally {
-    quiet.value = false
+    quiet.value--
   }
 }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Network } from '~/components/sharing-panel.vue'
 import { GROUPS, SOUND_GROUPS } from '~/data/settings-map'
-import { fieldsOf, find, groupOf, type Hit, inWords, isChanged, listsIn, type Option, optionHit, optionsIn, sectionOf, SECTIONS, soundFor } from '~/lib/settings'
+import { fieldsOf, find, groupOf, type Hit, inWords, isChanged, listsIn, type Option, optionHit, optionsIn, sectionOf, SECTIONS, soundFor, unitFor } from '~/lib/settings'
 
 const EVERY_MS = 10000
 
@@ -10,6 +10,7 @@ const router = useRouter()
 const { connection, info, event, isAdmin, racing } = useFeed()
 const settings = useSettings()
 const { groups, lists, commands, app, values, data, problems, marks, undo, restarts, waiting, ready } = settings
+const { items: cameras, channels, places } = useCameraSetup()
 const { run } = useCommand()
 const asking = ref(false)
 const { data: network, error: networkError } = useResource<Network>('network', () => asking.value ? 1000 : EVERY_MS)
@@ -60,6 +61,12 @@ function stateOf(id: string): State | null {
       if (count === undefined) return null
       return count ? { text: on === count ? `${on} connected` : `${on} of ${count} connected`, alert: on < count } : { text: 'None' }
     }
+    case 'cameras': {
+      if (!data.cameras) return null
+      if (!cameras.value.length) return { text: 'None' }
+      const shown = channels.value.filter(({ value }) => places.value.has(value)).length
+      return { text: `${shown} of ${channels.value.length} channels`, alert: shown < channels.value.length }
+    }
     case 'channels': return event.value ? { text: String(event.value.channels.length) } : null
     case 'sharing': return network.value && { text: network.value.asking ? 'Waiting for Windows' : network.value.shared ? 'Shared' : 'This PC only', alert: network.value.asking || !!network.value.problem }
     case 'obs': return values.obs?.enabled ? { text: app.value?.obs.connected ? 'Connected' : 'Not connected', alert: !app.value?.obs.connected } : null
@@ -81,7 +88,8 @@ const hits = computed<Hit[]>(() => [
     const where = SECTIONS.find(item => listsIn(item.id, [list]).length)!.id
     const fields = new Map<string, Option>(list.types.flatMap(type => fieldsOf(list.name, type).map(option => [option.name, option] as const)))
     return [
-      ...(list.canAdd ? list.types.map(type => hit(`add/${type.name}`, `/settings/${where}?add=${type.name}`, list.name === 'timing' ? `${type.label} timer` : type.label, `Add one to ${sectionOf(where)!.name.toLowerCase()}.`, where, `new ${type.name}`)) : []),
+      ...(list.addsFromAvailable ? [hit('add/camera', `/settings/${where}`, 'Add a camera', 'Finds what is plugged in.', where, 'new plug')] : []),
+      ...(list.canAdd && !list.addsFromAvailable ? list.types.map(type => hit(`add/${type.name}`, `/settings/${where}?add=${type.name}`, list.name === 'timing' ? `${type.label} timer` : type.label, `Add one to ${sectionOf(where)!.name.toLowerCase()}.`, where, `new ${type.name}`)) : []),
       ...(list.canAdd ? [...fields.values()].map(option => optionHit(option, where)) : []),
     ]
   }),
@@ -98,7 +106,7 @@ watch(search, () => at.value = 0)
 function nowSet(id: string): string | null {
   const option = byId.value.get(id)
   const value = option && values[option.source]?.[option.field.name]
-  return option && value !== undefined ? `${inWords(option.field, value)} ${option.entry.unit ?? ''}` : null
+  return option && value !== undefined ? `${inWords(option.field, value)} ${unitFor(option.entry.unit, value)}` : null
 }
 const byId = computed(() => new Map(SECTIONS.flatMap(item => optionsIn(item.id, groups.value)).map(option => [option.id, option])))
 
@@ -149,7 +157,7 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
         FPVTrackside isn't answering
       </p>
     </AppHeader>
-    <div class="frame">
+    <div class="frame" :class="{ wide: section?.wide && !search.trim() }">
       <aside>
         <label class="find">
           <UIcon name="i-lucide-search" class="size-5 shrink-0" />
@@ -197,7 +205,8 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
           </ul>
         </div>
 
-        <div v-else-if="!section">
+        <!-- Searching only hides the page, so nothing half done on it is lost. -->
+        <div v-if="!section" v-show="!search.trim()">
           <h1 class="text-4xl font-bold">
             Settings
           </h1>
@@ -218,7 +227,7 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
           </section>
         </div>
 
-        <div v-else>
+        <div v-else v-show="!search.trim()">
           <p class="text-toned">
             {{ group!.name }}
           </p>
@@ -260,6 +269,7 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
                 <template v-if="data[list.name]">
                   <SoundList v-if="list.name === 'sounds'" :list="list" />
                   <ColumnList v-else-if="list.name === 'export-columns'" :list="list" />
+                  <CameraSetup v-else-if="list.name === 'cameras'" :list="list" :network="network" />
                   <SettingsList v-else :list="list" />
                 </template>
               </template>
@@ -327,6 +337,11 @@ const change = (form: Parameters<typeof settings.change>[0], option: Option, val
   max-width: 76rem;
   padding: 1rem 2rem 7rem;
   margin: 0 auto;
+}
+
+.frame.wide {
+  grid-template-columns: 17rem minmax(0, 1fr);
+  max-width: 108rem;
 }
 
 aside {
