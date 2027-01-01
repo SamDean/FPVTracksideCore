@@ -35,10 +35,13 @@ namespace UI.Tests
         public class Window : DispatchProxy
         {
             public AppSettingsList[] Lists;
+            public VideoViewers Viewers;
             protected override object Invoke(MethodInfo method, object[] args)
             {
                 if (method.Name == nameof(IAppControl.WatchVideo))
-                    return new AppLiveVideo { Channels = new List<AppChannelVideo>(), Cameras = new List<AppCamera>() };
+                    return new AppLiveVideo { Port = 1, Channels = new List<AppChannelVideo>(), Cameras = new List<AppCamera>() };
+                if (method.Name == "get_" + nameof(IAppControl.VideoViewers))
+                    return Viewers;
                 return method.Name == "get_" + nameof(IAppControl.SettingsLists) ? Lists : throw new NotSupportedException(method.Name);
             }
         }
@@ -158,6 +161,15 @@ namespace UI.Tests
             Webb.Api.ApiUsers.SetTrustThisMachine(false);
             Assert.Equal(HttpStatusCode.Unauthorized, await Status("video?cameras=all"));
             Assert.Equal(HttpStatusCode.OK, await Status("video"));
+
+            // This computer always may, even when nobody at it has signed in. A browser on another site never does.
+            foreach (VideoViewers viewers in Enum.GetValues<VideoViewers>())
+            {
+                ((Window)(object)window).Viewers = viewers;
+                Assert.Equal(1, (int)JObject.Parse(await http.GetStringAsync("../video"))["port"]);
+            }
+            using (var other = new HttpRequestMessage(HttpMethod.Get, "../video") { Headers = { { "Sec-Fetch-Site", "cross-site" } } })
+                Assert.Equal(HttpStatusCode.Forbidden, (await http.SendAsync(other)).StatusCode);
 
             using var still = new StreamReader(await http.GetStreamAsync("../changes"));
             await still.ReadLineAsync();
