@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net11.0-windows</TargetFramework>
     <ApplicationIcon>Icon.ico</ApplicationIcon>
     <Platforms>x64;AnyCPU</Platforms>
 	  <usewpf>true</usewpf>
@@ -36,7 +36,6 @@
 
   <ItemGroup>
 	  <PackageReference Include="MonoGame.Framework.WindowsDX" Version="3.8.4.1" />
-	  <PackageReference Include="System.Net.NameResolution" Version="4.3.0" />
   </ItemGroup>
 
 

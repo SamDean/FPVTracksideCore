@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Library</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <Platforms>AnyCPU;x64</Platforms>
     <Version>2.79.1.916</Version>
 	  <Self-Contained>true</Self-Contained>

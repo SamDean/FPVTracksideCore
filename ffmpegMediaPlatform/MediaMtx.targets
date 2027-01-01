@@ -27,9 +27,9 @@
     <MediaMtxSha256 Condition="'$(MediaMtxOS)-$(MediaMtxArch)' == 'linux-arm64'">012019f4a4b63f3b6a0fded157ec849b0731e16a650e074ce0111f6769dbb8ef</MediaMtxSha256>
 
     <!-- One target framework only, so the two builds of this project don't download at the same time.
-         The Windows app uses net9.0-windows, as with the FFmpeg libraries. -->
-    <UseLiveVideo Condition="'$(SkipLiveVideo)' != 'true' And '$(MediaMtxOS)' == 'windows' And '$(TargetFramework)' == 'net9.0-windows'">true</UseLiveVideo>
-    <UseLiveVideo Condition="'$(SkipLiveVideo)' != 'true' And '$(MediaMtxOS)' != 'windows' And '$(TargetFramework)' == 'net9.0'">true</UseLiveVideo>
+         The Windows app uses net11.0-windows, as with the FFmpeg libraries. -->
+    <UseLiveVideo Condition="'$(SkipLiveVideo)' != 'true' And '$(MediaMtxOS)' == 'windows' And '$(TargetFramework)' == 'net11.0-windows'">true</UseLiveVideo>
+    <UseLiveVideo Condition="'$(SkipLiveVideo)' != 'true' And '$(MediaMtxOS)' != 'windows' And '$(TargetFramework)' == 'net11.0'">true</UseLiveVideo>
   </PropertyGroup>
 
   <ItemGroup Condition="'$(UseLiveVideo)' == 'true'">

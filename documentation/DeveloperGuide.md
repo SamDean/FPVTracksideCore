@@ -27,7 +27,7 @@ FPVTrackside is a comprehensive drone racing timing and video software designed 
 - **Cross-platform**: Windows and macOS support
 
 ### Technology Stack
-- **Framework**: .NET 9.0 with MonoGame/XNA
+- **Framework**: .NET 11.0 with MonoGame/XNA
 - **Graphics**: DirectX (Windows) / OpenGL (macOS)
 - **Database**: LiteDB (NoSQL document database)
 - **Video Processing**: FFmpeg
@@ -105,14 +105,14 @@ FPVTracksideCore/
 
 #### Windows Development
 - Visual Studio 2022 (Community or higher)
-- .NET 9.0 SDK
+- .NET 11.0 SDK
 - Windows 10/11
 - DirectX 11 compatible graphics card
 
 #### macOS Development
 - Visual Studio for Mac or JetBrains Rider
-- .NET 9.0 SDK
-- macOS 10.15 or higher
+- .NET 11.0 SDK
+- macOS 15 or higher
 - Xcode Command Line Tools
 
 #### Common Requirements
@@ -593,7 +593,7 @@ public void TestEventCreation()
 ```xml
 <!-- Project file configuration -->
 <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <OutputType>WinExe</OutputType>
     <Platforms>x64</Platforms>
 </PropertyGroup>

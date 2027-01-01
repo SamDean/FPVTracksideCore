@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <TargetFrameworks>net9.0;net9.0-windows</TargetFrameworks>
+    <TargetFrameworks>net11.0;net11.0-windows</TargetFrameworks>
     <Configurations>Debug;Release</Configurations>
     <Platforms>x64;AnyCPU</Platforms>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
@@ -25,7 +25,7 @@
        so unconditional copies ship ~380MB of foreign-platform libs into every app.
        Conditions are evaluated per build machine: NETCoreSdkPortableRuntimeIdentifier
        is the SDK host RID (osx-*, linux-*), and the Windows libs ride the
-       net9.0-windows TFM that only the Windows apps reference. Mac builds therefore
+       net11.0-windows TFM that only the Windows apps reference. Mac builds therefore
        have to run on a Mac, which CI already does. -->
 
   <!-- Native FFmpeg libraries for macOS -->
@@ -38,7 +38,7 @@
   </ItemGroup>
 
   <!-- Native FFmpeg libraries for Windows -->
-  <ItemGroup Condition="'$(TargetFramework)' == 'net9.0-windows'">
+  <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-windows'">
     <None Include="ffmpeg-libs\windows\*.dll">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <Link>ffmpeg-libs\windows\%(Filename)%(Extension)</Link>
