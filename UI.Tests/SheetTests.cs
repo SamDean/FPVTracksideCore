@@ -104,6 +104,25 @@ namespace UI.Tests
             Assert.Equal(answer, sheet.GetText(9, 9));
         }
 
+        [Fact]
+        public void IndirectFindsNamedRanges()
+        {
+            FileInfo file = new FileInfo(Path.Combine(data.FullName, "names.xlsx"));
+            using (ClosedXML.Excel.XLWorkbook workbook = new ClosedXML.Excel.XLWorkbook())
+            {
+                var points = workbook.AddWorksheet("Points");
+                points.Cell(1, 1).Value = 7;
+                points.Cell(2, 1).Value = 5;
+                workbook.DefinedNames.Add("Heat_1", points.Range("A1:A2"));
+                workbook.SaveAs(file.FullName);
+            }
+            using OpenSheet sheet = new OpenSheet();
+            Assert.True(sheet.Open(file, "Results"));
+            sheet.SetFormula(1, 1, "SUM(INDIRECT(\"Heat_\"&1))");
+            Assert.True(sheet.Calculate());
+            Assert.Equal("12", sheet.GetText(1, 1));
+        }
+
         // A bracket can work things out on another tab, from results on the first.
         [Fact]
         public void FormulasOnOtherTabsAreWorkedOutToo()
