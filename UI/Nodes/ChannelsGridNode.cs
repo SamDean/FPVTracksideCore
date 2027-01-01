@@ -3,7 +3,6 @@ using Composition.Input;
 using Composition.Nodes;
 using ImageServer;
 using Microsoft.Xna.Framework;
-using OfficeOpenXml.Style;
 using RaceLib;
 using Sound;
 using System;

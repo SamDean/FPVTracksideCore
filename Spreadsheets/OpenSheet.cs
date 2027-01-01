@@ -1,30 +1,25 @@
-﻿using System;
+using ClosedXML.Excel;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using OfficeOpenXml;
 using Tools;
 
 namespace Spreadsheets
 {
     public class OpenSheet : ISheet
     {
+        // How far GetRowText and GetColumnText look.
+        private const int Reach = 256;
 
-        private ExcelPackage package;
-        private ExcelWorksheet sheet;
-
-        public OpenSheet()
-        {
-            ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
-        }
+        private FileInfo file;
+        private XLWorkbook workbook;
+        private IXLWorksheet sheet;
 
         public void Dispose()
         {
-            sheet?.Dispose();
-            package?.Dispose();
-            package = null;
+            workbook?.Dispose();
+            workbook = null;
             sheet = null;
         }
 
@@ -32,18 +27,19 @@ namespace Spreadsheets
         {
             try
             {
-                package = new ExcelPackage(excelFile);
-                package.Workbook.CalcMode = ExcelCalcMode.Automatic;
-                sheet = package.Workbook.Worksheets.FirstOrDefault(s => s.Name.ToLower() == sheetname.ToLower());
+                file = excelFile;
+                file.Refresh();
+                workbook = excelFile.Exists ? new XLWorkbook(excelFile.FullName) : new XLWorkbook();
+                sheet = workbook.Worksheets.FirstOrDefault(s => s.Name.ToLower() == sheetname.ToLower());
 
                 if (sheet == null && createIfMissing)
                 {
-                    sheet = package.Workbook.Worksheets.Add(sheetname);
+                    sheet = workbook.Worksheets.Add(sheetname);
                 }
 
                 if (sheet == null)
                 {
-                    string availableSheets = string.Join(", ", package.Workbook.Worksheets.Select(s => s.Name));
+                    string availableSheets = string.Join(", ", workbook.Worksheets.Select(s => s.Name));
                     Logger.Sheets.Log(this, $"Sheet '{sheetname}' not found in '{excelFile.Name}'. Available sheets: {availableSheets}", null, Logger.LogType.Error);
 
                     Dispose();
@@ -60,21 +56,14 @@ namespace Spreadsheets
 
         public string GetText(int r, int c)
         {
-            if (sheet != null)
-            {
-                var cell = sheet.Cells[r, c];
-                //try
-                //{
-                //    cell.Calculate();
-                //}
-                //catch
-                //{
-                //    return "";
-                //}
+            return sheet == null ? "" : Text(sheet.Cell(r, c));
+        }
 
-                return cell.Text;
-            }
-            return "";
+        private static string Text(IXLCell cell)
+        {
+            // Settings in the sheets are read as 1 and 0.
+            XLCellValue value = cell.Value;
+            return value.IsBoolean ? (value.GetBoolean() ? "1" : "0") : cell.GetFormattedString();
         }
 
         public void SetValue(int r, int c, object value)
@@ -83,10 +72,7 @@ namespace Spreadsheets
             {
                 if (sheet != null)
                 {
-                    ExcelRange cell = sheet.Cells[r, c];
-
-                    cell.ClearFormulas(); 
-                    cell.Value = value;
+                    sheet.Cell(r, c).Value = XLCellValue.FromObject(value);
                 }
             }
             catch (Exception e)
@@ -113,7 +99,7 @@ namespace Spreadsheets
             {
                 if (sheet != null)
                 {
-                    sheet.Cells[r, c].Formula = value;
+                    sheet.Cell(r, c).FormulaA1 = value;
                 }
             }
             catch (Exception e)
@@ -122,40 +108,27 @@ namespace Spreadsheets
             }
         }
 
+        // From the first cell to the last one with something in it, with the empty ones between, so that
+        // counting them gives the row or column.
+        private static IEnumerable<IXLCell> Cells(IXLRangeBase range)
+        {
+            IXLCell last = range.LastCellUsed();
+            return last == null ? Enumerable.Empty<IXLCell>() : range.Cells().TakeWhile(c => !c.Equals(last)).Append(last);
+        }
+
         public IEnumerable<string> GetRowText(int i)
         {
-            if (sheet != null)
-            {
-                ExcelRange row = sheet.Cells[i, 1, i, 256];
-                foreach (ExcelRangeBase cell in row)
-                {
-                    yield return cell.Text;
-                }
-            }
+            return sheet == null ? Enumerable.Empty<string>() : Cells(sheet.Range(i, 1, i, Reach)).Select(Text);
         }
 
         public IEnumerable<string> GetColumnText(int i)
         {
-            if (sheet != null)
-            {
-                ExcelRange row = sheet.Cells[1, i, 256, i];
-                foreach (ExcelRangeBase cell in row)
-                {
-                    yield return cell.Text;
-                }
-            }
+            return sheet == null ? Enumerable.Empty<string>() : Cells(sheet.Range(1, i, Reach, i)).Select(Text);
         }
 
         public IEnumerable<string> GetColumnFormula(int i)
         {
-            if (sheet != null)
-            {
-                ExcelRange row = sheet.Cells[1, i, 256, i];
-                foreach (ExcelRangeBase cell in row)
-                {
-                    yield return cell.Formula;
-                }
-            }
+            return sheet == null ? Enumerable.Empty<string>() : Cells(sheet.Range(1, i, Reach, i)).Select(c => c.FormulaA1);
         }
 
         public bool Calculate()
@@ -165,7 +138,7 @@ namespace Spreadsheets
                 if (sheet != null)
                 {
                     Logger.Sheets.Log(this, "Calculate");
-                    sheet.Calculate();
+                    sheet.RecalculateAllFormulas();
                     return true;
                 }
             }
@@ -180,9 +153,9 @@ namespace Spreadsheets
         {
             try
             {
-                if (package != null)
+                if (workbook != null)
                 {
-                    package.Save();
+                    workbook.SaveAs(file.FullName);
                     return true;
                 }
                 return false;
