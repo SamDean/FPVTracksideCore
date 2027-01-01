@@ -14,6 +14,9 @@ namespace Spreadsheets
     {
         private static readonly Regex area = new Regex(@"^\$?[A-Z]{1,3}\$?[0-9]{1,7}(:\$?[A-Z]{1,3}\$?[0-9]{1,7})?$", RegexOptions.IgnoreCase);
 
+        // Whole columns or rows.
+        private static readonly Regex lines = new Regex(@"^(\$?[A-Z]{1,3}:\$?[A-Z]{1,3}|\$?[0-9]{1,7}:\$?[0-9]{1,7})$", RegexOptions.IgnoreCase);
+
         private static readonly int[] conditionRanges = Enumerable.Range(0, 128).Select(i => i * 2 + 1).Prepend(0).ToArray();
 
         public static XLWorkbook AddTo(XLWorkbook workbook)
@@ -305,8 +308,18 @@ namespace Spreadsheets
                 sheet = (XLWorksheet)named;
             }
             string address = text.Substring(end + 1).Trim();
+            if (address.Contains(':') && lines.IsMatch(address))
+            {
+                string[] sides = address.Replace("$", "").Split(':');
+                address = char.IsDigit(sides[0][0]) ? "A" + sides[0] + ":" + XLHelper.GetColumnLetterFromNumber(XLHelper.MaxColumnNumber) + sides[1] : sides[0] + "1:" + sides[1] + XLHelper.MaxRowNumber;
+            }
             if (!area.IsMatch(address))
-                return XLError.CellReference;
+            {
+                IXLDefinedName name = null;
+                if (!sheet.DefinedNames.TryGetValue(address, out name) && !context.Workbook.DefinedNames.TryGetValue(address, out name))
+                    return XLError.CellReference;
+                return name.Ranges.Count == 1 ? new Reference((XLRangeAddress)name.Ranges.First().RangeAddress) : XLError.CellReference;
+            }
             XLRangeAddress range = new XLRangeAddress(sheet, address);
             return range.IsValid ? new Reference(range.Normalize()) : XLError.CellReference;
         }

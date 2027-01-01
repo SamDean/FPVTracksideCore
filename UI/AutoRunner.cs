@@ -186,11 +186,12 @@ namespace UI
 
         public void LoadConfig(Profile profile)
         {
+            TimeSpan before = Config == null ? TimeSpan.Zero : WaitFor(State);
             Config = AutoRunnerConfig.Load(profile);
 
-            // A shorter wait counts for the one going on too.
+            // A shorter wait counts for the one going on too. Otherwise it may have been made longer by hand.
             TimeSpan longest = WaitFor(State);
-            if (Timer > longest)
+            if (longest < before && Timer > longest)
             {
                 Timer = pausedAt = longest;
             }

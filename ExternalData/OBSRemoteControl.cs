@@ -15,6 +15,7 @@ namespace ExternalData
         public bool Connected { get; private set; }
 
         private volatile bool connecting;
+        private DateTime nextTry;
 
 
         private string host;
@@ -108,7 +109,11 @@ namespace ExternalData
         {
             if (!Connected)
             {
+                // Without a pause, the actions of a whole race would queue up behind each try and run once OBS is back.
+                if (DateTime.Now < nextTry)
+                    return false;
                 ConnectWait();
+                nextTry = DateTime.Now.AddSeconds(10);
             }
             return Connected && obsWebsocket != null;
         }

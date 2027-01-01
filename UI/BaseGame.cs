@@ -518,7 +518,8 @@ namespace UI
             if (ArenaWindow.Wanted)
             {
                 Restart(null);
-                Popuper.PopupMessage("Error loading event. Please check log files.");
+                // Once the restart has made the window it goes in.
+                PlatformTools.Invoke(() => loadingLayer?.WorkQueue.Enqueue("Event selection", () => Popuper.PopupMessage("Error loading event. Please check log files.")));
                 return;
             }
 

@@ -84,6 +84,9 @@ namespace UI.Tests
                 Assert.False(races.RaceRunning);
                 Assert.False(races.CanRunRace);
                 Assert.Same(found, races.GetRaceToResume());
+                Assert.True(races.RaceFinished);
+                // Going on to the next race passes it over.
+                Assert.Null(races.GetNextRace(true));
 
                 if (carryOn)
                 {

@@ -102,7 +102,7 @@ namespace RaceLib
                 if (currentRace == null)
                     return false;
 
-                if (currentRace.Ended)
+                if ((currentRace.Ended || currentRace.Interrupted))
                     return true;
 
                 return false;
@@ -1855,7 +1855,7 @@ namespace RaceLib
                 Race race = CurrentRace;
                 if (race == null || unfinishedOnly)
                 {
-                    return races.Where(r => r.Valid && !r.Ended && r.PilotChannels.Any() && (r != race || allowCurrent)).OrderBy(r => r.Round.Order).ThenBy(r => r.RaceOrder).FirstOrDefault();
+                    return races.Where(r => r.Valid && !r.Ended && !r.Interrupted && r.PilotChannels.Any() && (r != race || allowCurrent)).OrderBy(r => r.Round.Order).ThenBy(r => r.RaceOrder).FirstOrDefault();
                 }
 
                 if (race != null)
@@ -1875,7 +1875,7 @@ namespace RaceLib
 
             lock (races)
             {
-                return races.Where(r => r.Valid && !r.Ended && r.PilotChannels.Any() && r.RaceOrder > afterThisRace.RaceOrder && r.Round.Order >= afterThisRace.Round.Order).OrderBy(r => r.Round.Order).ThenBy(r => r.RaceOrder).FirstOrDefault();
+                return races.Where(r => r.Valid && !r.Ended && !r.Interrupted && r.PilotChannels.Any() && r.RaceOrder > afterThisRace.RaceOrder && r.Round.Order >= afterThisRace.Round.Order).OrderBy(r => r.Round.Order).ThenBy(r => r.RaceOrder).FirstOrDefault();
             }
         }
 
