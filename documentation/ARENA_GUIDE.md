@@ -11,10 +11,31 @@ You need Windows 10 or 11, or Linux, or a Mac with macOS 15 or newer. A graphics
 3. **Settings > Timing > Timers**: add your timer and press **Test**. To try things out without one, add the simulated timer.
 4. **Settings > Video > Cameras**: add what is plugged in, say how many pilots are in the picture, and click each part to choose its channel. The top of the page then shows whether every channel has a picture.
 5. **Pilots**: add everyone.
-6. **Rounds**: make races.
+6. **Rounds**: press **Make the first round** and everyone is put in a race.
 7. **Live**: press **Start race**.
 
 Can't find a setting? Type what you want to change in the search box at the top of Settings.
+
+## Rounds and brackets
+
+Everything about a round is on the **Rounds** page. Choose the round, then:
+
+- **Next round**: mix the pilots up, fly the same races again, put the best pilots together or spread them out, or make the final. You can send only the top 4, 8 or 16 through, or tick names.
+- **Start a bracket or format**: double elimination, chase the ace and others, built in or from a script or spreadsheet. Those make their next round by themselves as results come in. Pilots who finish level, such as those who all crashed at the start, are split by their best laps of the day.
+- **Totals**: points, best laps, race time or laps over the rounds.
+- A race's line-up, channels and result can be changed by hand. Saving laps afterwards works the result out again.
+
+## When the timer got it wrong
+
+Press **Fix laps** on Live or Results. Take out a crossing that wasn't one, add one that was missed, or split a lap in two. Likely mistakes are marked. You see what it does to the result, and nothing changes until you save.
+
+## Recordings
+
+Turn on **Record this camera for replays** for each camera in Settings > Video > Cameras.
+
+- A race that was stopped and resumed, or whose camera dropped out, has its recording in parts. The replay goes from one to the next.
+- The recordings of the last 50 races are kept, or as many as you set, and fewer when the disk is filling up. Eight cameras take about 12 MB a second.
+- A race doesn't start when there is too little room to record it.
 
 ## Training
 
@@ -52,6 +73,7 @@ Use a network you trust. The pages aren't encrypted.
 | A race won't start | The reason is shown where you pressed Start |
 | Waiting: no timer is set up | Settings > Timing > Timers |
 | Waiting: the timer isn't connected | Check its power and network, then press **Test** in Settings > Timing > Timers |
+| "The timer isn't connected" during a race | Laps are being missed. It starts timing again by itself when the timer is back; add the missed laps with **Fix laps** |
 | A camera isn't connected | Close other programs that use it, such as OBS, then look again |
 | Choppy video with many cameras | Choose a smaller resolution for each camera: 480p is plenty for a small screen |
 | The arena didn't open | Go to `http://localhost:8080/arena/` in Chrome or Edge |

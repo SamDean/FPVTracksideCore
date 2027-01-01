@@ -85,7 +85,7 @@ namespace UI
         [NeedsRestart]
         public TextRendererBackend TextRenderer { get; set; }
 
-        [DisplayName("Video recordings to keep")]
+        [DisplayName("Races to keep video recordings of")]
         [Category("Video")]
         public int VideosToKeep { get; set; }
 [Category("Data")]
