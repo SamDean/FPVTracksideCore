@@ -372,6 +372,7 @@ namespace Webb.Api
             Write("POST", "race-control/cancel", "Race control", "Cancel a start countdown", null, typeof(RaceControlDto), r => RaceAction(r, () => RaceManager.CancelRaceStart(false), "no start is counting down"));
 
             RegisterRounds();
+            RegisterTimer();
             RegisterStages();
             RegisterSync();
             RegisterTraining();
@@ -1206,6 +1207,7 @@ namespace Webb.Api
                 ElapsedSeconds = state == "running" ? Math.Round(RaceManager.ElapsedTime.TotalSeconds, 3) : 0,
                 PausedSeconds = current != null ? Math.Round(current.TotalPausedTime.TotalSeconds, 3) : 0,
                 StartProblem = state == "ready" ? RaceManager.StartProblem : null,
+                TimerConnected = RaceManager.TimingSystemManager.Connected,
                 CrashedOut = RaceManager.CrashedPilots.Select(p => p.ID).ToList(),
                 CurrentRace = current != null ? ToSummary(current) : null,
                 NextRace = next != null ? ToSummary(next) : null,

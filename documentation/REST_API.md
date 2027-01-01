@@ -147,6 +147,7 @@ All paths are under `/api/v1`. **W** = changes data.
 | | | |
 |---|---|---|
 | `GET /pilots` | | Every pilot in the event, with their default channel |
+| `POST /pilots/spread-channels` | W | Share the event's channels out evenly over its pilots |
 | `GET /pilots/database` | | Every pilot FPVTrackside knows (its pilot database, across events), each with `inEvent` |
 | `POST /pilots` | W | Add a pilot (`name`, optional `channel`). An existing pilot of that name is reused, including one who has only trained |
 | `GET /pilots/{pilot}` | | One pilot (ID or name) |
@@ -235,7 +236,8 @@ Invalidations are recorded as `Marshall`. This is the call external lap-review t
 | | | |
 |---|---|---|
 | `GET /changes` | | Stays open and sends `data: changed` ([server-sent events](https://developer.mozilla.org/docs/Web/API/Server-sent_events)) when a lap, race or its pilots change, so you needn't poll. Read `/race-control` when it does |
-| `GET /race-control` | | What the race-director screen is doing: `none` / `ready` / `starting` / `running` / `finished`, the selected and next race, elapsed time, how long it was stopped, and who has crashed out |
+| `GET /timer` | | Each timer, whether it is connected and what it says about itself. `?signal=true` (Operator) adds how strongly it hears each channel, for setting its sensitivity |
+| `GET /race-control` | | What the race-director screen is doing: `none` / `ready` / `starting` / `running` / `finished`, the selected and next race, elapsed time, how long it was stopped, whether the timers are connected, and who has crashed out |
 | `PUT /race-control/current` | W | Select a race (`{"raceId": "…"}`, or `null` to clear) |
 | `POST /race-control/next` · `/previous` | W | Select the next / previous race |
 | `POST /race-control/start` | W | Start the selected race — the same as pressing Start, countdown and sounds included |
