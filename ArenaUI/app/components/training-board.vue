@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatLap } from '~/lib/race-state'
-import { formatGap, formatLaps, formatValue, noPlace, rankWords, type TrainingDay } from '~/lib/training'
+import { adjusted, formatGap, formatLaps, formatValue, noPlace, rankWords, type TrainingDay } from '~/lib/training'
 
 // Every pilot of a training day, in the order of the ranking chosen.
 const props = defineProps<{ day: TrainingDay, picked: string | null }>()
@@ -10,7 +10,9 @@ const SEARCH_FROM = 12
 const search = ref('')
 const list = useTemplateRef('list')
 const words = computed(() => rankWords(props.day.ranking))
-const beside = computed(() => words.value.real ? `${words.value.real}, packs` : props.day.ranking.by === 'MostLaps' ? 'Packs' : 'Laps')
+const anyAdjusted = computed(() => props.day.pilots.some(adjusted))
+const value = computed(() => anyAdjusted.value ? words.value.value : words.value.plain)
+const beside = computed(() => anyAdjusted.value ? `${words.value.real}, packs` : props.day.ranking.by === 'MostPacks' ? 'Laps' : 'Packs')
 const shown = computed(() => props.day.pilots.filter(pilot => pilot.name.toLowerCase().includes(search.value.trim().toLowerCase())))
 
 // The pilot who was picked stays in view, also when a lap or another ranking moves them.
@@ -29,7 +31,7 @@ watch(() => [props.picked, props.day.pilots.findIndex(({ id }) => id === props.p
       <input v-model="search" type="search" placeholder="Find a pilot" @keydown.enter="shown[0] && emit('pick', shown[0].id)">
     </label>
     <div class="heads" aria-hidden="true">
-      <span>{{ beside }}</span><span>{{ words.value }}, gap up</span>
+      <span>{{ beside }}</span><span>{{ value }}, gap up</span>
     </div>
     <div ref="list" class="rows" role="region" aria-label="Leaderboard" tabindex="-1">
       <TransitionGroup tag="ol" move-class="place-move">
@@ -38,11 +40,11 @@ watch(() => [props.picked, props.day.pilots.findIndex(({ id }) => id === props.p
             <b class="place" :style="{ background: pilot.color, color: pilot.ink }">{{ pilot.position ?? '–' }}</b>
             <span class="name"><span>{{ pilot.name }}</span><small v-if="pilot.flying"><span class="sr-only">flying on </span>{{ pilot.channel?.label }}</small></span>
             <PilotPhoto :pilot="pilot.id" class="photo" />
-            <b class="time"><template v-if="pilot.position !== null"><span class="sr-only">{{ words.value }} </span>{{ formatValue(pilot) }}</template></b>
+            <b class="time"><template v-if="pilot.position !== null"><span class="sr-only">{{ value }} </span>{{ formatValue(pilot) }}</template></b>
             <span class="soft">
               <template v-if="pilot.position === null">{{ noPlace(pilot, day.ranking) }}</template>
-              <template v-else-if="pilot.realMs !== null"><span class="sr-only">{{ words.real }} </span>{{ formatLap(pilot.realMs) }}<PackCount :packs="pilot.packs" :most="5" class="ml-[0.8em]" /></template>
-              <PackCount v-else-if="day.ranking.by === 'MostLaps'" :packs="pilot.packs" :most="8" />
+              <template v-else-if="adjusted(pilot)"><span class="sr-only">{{ words.real }} </span>{{ formatLap(pilot.realMs) }}<PackCount :packs="pilot.packs" :most="5" class="ml-[0.8em]" /></template>
+              <PackCount v-else-if="day.ranking.by !== 'MostPacks'" :packs="pilot.packs" :most="anyAdjusted ? 5 : 8" />
               <template v-else>{{ formatLaps(pilot.laps) }}</template>
             </span>
             <span class="soft gap"><template v-if="pilot.position === null" /><template v-else-if="pilot.gapUp === null">Leading</template><template v-else-if="pilot.gapUp === 0">Level</template><template v-else><span class="sr-only">behind by </span>+{{ formatGap(pilot.gapUp, day.ranking) }}</template></span>

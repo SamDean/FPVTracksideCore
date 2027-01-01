@@ -5,7 +5,7 @@ import type { FloorGroup } from '~/lib/arena-bars'
 import { neighbours, placePanel, type Slot } from '~/lib/arena-layout'
 import { type Card, POSES, type Show } from '~/lib/arena-show'
 import { formatLap } from '~/lib/race-state'
-import { columnHeights, dayOf, daysFlown, formatLaps, formatPacks, formatScale, formatValue, gapBeside, helpFor, noPlace, rankWords, trainingView, type TrainingPilot } from '~/lib/training'
+import { adjusted, columnHeights, dayOf, daysFlown, formatLaps, formatPacks, formatScale, formatValue, gapBeside, helpFor, noPlace, rankWords, trainingView, type TrainingPilot } from '~/lib/training'
 
 const ROW = 6
 /** More columns than this get too thin to read across the pits. */
@@ -134,13 +134,11 @@ const floor = computed<FloorGroup[]>(() => {
   const shown = ranked.slice(Math.max(0, from), Math.max(0, from) + FLOOR_PILOTS)
   const height = columnHeights(shown)
   return shown.map((pilot) => {
-    const real = formatLap(pilot.realMs)
-    const adjusted = formatLap(pilot.adjustedMs)
     const own = { id: pilot.id, height: height(pilot.count ?? pilot.adjustedMs), color: pilot.color }
     return {
       label: `${pilot.position}  ${pilot.name}`,
-      detail: pilot.count !== null ? day.value!.ranking.by === 'MostLaps' ? formatLaps(pilot.count) : formatPacks(pilot.count) : real === adjusted ? adjusted : `${real}   ${adjusted}`,
-      bars: real === adjusted ? [own] : [{ id: pilot.id, height: height(pilot.realMs), color: REAL }, own],
+      detail: pilot.count !== null ? day.value!.ranking.by === 'MostLaps' ? formatLaps(pilot.count) : formatPacks(pilot.count) : adjusted(pilot) ? `${formatLap(pilot.realMs)}   ${formatLap(pilot.adjustedMs)}` : formatLap(pilot.adjustedMs),
+      bars: adjusted(pilot) ? [{ id: pilot.id, height: height(pilot.realMs), color: REAL }, own] : [own],
     }
   })
 })

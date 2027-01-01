@@ -113,16 +113,18 @@ const plural = (count: number, one: string): string => `${count} ${one}${count =
 export const formatLaps = (laps: number): string => plural(laps, 'lap')
 export const formatPacks = (packs: number): string => plural(packs, 'pack')
 
-/** What the number a pilot is ranked by is called, and the one it comes from. */
-export function rankWords({ by, laps }: Ranking): { value: string, real: string | null, rule: string } {
+/** What the number a pilot is ranked by is called, also when no handicap changes it, and the one it comes from. */
+export function rankWords({ by, laps }: Ranking): { value: string, plain: string, real: string | null, rule: string } {
   switch (by) {
-    case 'BestLap': return { value: 'Adjusted', real: 'Real best', rule: 'a pilot\'s best lap divided by their handicap scale' }
-    case 'BestLaps': return { value: `Adjusted ${laps} laps`, real: `Real ${laps} laps`, rule: `a pilot's fastest ${laps} laps in a row, in one pack, divided by their handicap scale` }
-    case 'MostLaps': return { value: 'Laps', real: null, rule: 'laps flown. Handicaps don\'t count' }
-    case 'MostPacks': return { value: 'Packs', real: null, rule: 'packs flown. Handicaps don\'t count' }
+    case 'BestLap': return { value: 'Adjusted', plain: 'Best lap', real: 'Real best', rule: 'a pilot\'s best lap divided by their handicap scale' }
+    case 'BestLaps': return { value: `Adjusted ${laps} laps`, plain: `Best ${laps} laps`, real: `Real ${laps} laps`, rule: `a pilot's fastest ${laps} laps in a row, in one pack, divided by their handicap scale` }
+    case 'MostLaps': return { value: 'Laps', plain: 'Laps', real: null, rule: 'laps flown. Handicaps don\'t count' }
+    case 'MostPacks': return { value: 'Packs', plain: 'Packs', real: null, rule: 'packs flown. Handicaps don\'t count' }
   }
 }
 
+/** Whether the time as flown and the adjusted one read differently. */
+export const adjusted = ({ realMs, adjustedMs }: TrainingPilot): boolean => formatLap(realMs) !== formatLap(adjustedMs)
 export const formatValue = ({ count, adjustedMs }: TrainingPilot): string => count === null ? formatLap(adjustedMs) : String(count)
 export const formatGap = (gap: number, { by }: Ranking): string => by === 'MostLaps' ? formatLaps(gap) : by === 'MostPacks' ? formatPacks(gap) : formatLap(gap)
 /** Why a pilot who has flown may still have no place. */

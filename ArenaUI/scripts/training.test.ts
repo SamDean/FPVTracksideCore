@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Channel, Pilot, RankBy, Training, TrainingStanding } from '../app/lib/api-types.ts'
 import { arrangeScreens, boardFor, formatLap, holdFeatured, type PilotState, type RaceView } from '../app/lib/race-state.ts'
-import { adjust, asRanking, buildTraining, candidates, columnHeights, daysFlown, formatPackTime, formatScale, formatValue, gapBeside, helpFor, noPlace, parsePackTime, parseScale, seatChanges, seatList, trainingView } from '../app/lib/training.ts'
+import { adjust, adjusted, asRanking, buildTraining, candidates, columnHeights, daysFlown, formatPackTime, formatScale, formatValue, gapBeside, helpFor, noPlace, parsePackTime, parseScale, seatChanges, seatList, trainingView } from '../app/lib/training.ts'
 
 const channels = [1, 2, 3].map((n): Channel => ({ id: `c${n}`, label: `R${n}`, band: 'Raceband', number: n, frequency: 5621 + n * 37 }))
 const standing = (name: string, more: Partial<TrainingStanding> = {}): TrainingStanding => ({
@@ -28,6 +28,10 @@ test('a handicap makes the adjusted column taller than the real one, and a scale
   assert.equal(height(bob!.adjustedMs), height(bob!.realMs))
   assert.equal(height(dan!.adjustedMs), 0)
   assert.equal(ann!.color, '#ff0000')
+})
+
+test('only a pilot whose handicap changes the time shown has two times', () => {
+  assert.deepEqual(times.pilots.map(adjusted), [true, false, false, false])
 })
 
 test('gaps are told in words, both ways, and someone with a pack but no lap has none', () => {
