@@ -65,11 +65,13 @@ namespace Webb.Api
             };
         }
 
-        // Covers secrets too, without giving them away.
+        private static readonly byte[] revisionKey = RandomNumberGenerator.GetBytes(32);
+
+        // Covers secrets too. Keyed, so nobody can test guesses of a secret against it.
         private static string Revision(List<object> items)
         {
             string all = string.Join("\n", items.Select(i => i.GetType().Name + JsonConvert.SerializeObject(i)));
-            return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(all))).Substring(0, 16).ToLowerInvariant();
+            return Convert.ToHexString(HMACSHA256.HashData(revisionKey, Encoding.UTF8.GetBytes(all))).Substring(0, 16).ToLowerInvariant();
         }
 
         private object SaveList(ApiRequest r)

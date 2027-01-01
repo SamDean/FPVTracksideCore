@@ -30,6 +30,21 @@ namespace Webb.Api
             return p.PropertyType == typeof(string) && (n.Contains("password") || n.Contains("secret") || n.EndsWith("token") || n.EndsWith("apikey"));
         }
 
+        // Where a saved secret gets sent.
+        private static bool IsDestination(PropertyInfo p)
+        {
+            string n = p.Name.ToLowerInvariant();
+            return n.EndsWith("hostname") || n.EndsWith("host") || n.EndsWith("address") || n.EndsWith("url") || n.EndsWith("port");
+        }
+
+        // Opening a file on another machine signs in to it with this PC's account.
+        private static bool IsNetworkFile(PropertyInfo p, object value)
+        {
+            string n = p.Name.ToLowerInvariant();
+            string path = (value as string)?.Trim().Replace('/', '\\');
+            return path != null && (n.Contains("file") || n.Contains("path")) && path.StartsWith(@"\\");
+        }
+
         private static bool IsReadOnly(PropertyInfo p)
         {
             return p.GetCustomAttribute<ReadOnlyAttribute>()?.IsReadOnly == true;
@@ -111,6 +126,17 @@ namespace Webb.Api
                 }
                 sets.Add(new KeyValuePair<PropertyInfo, object>(p, v));
             }
+
+            foreach (var kv in sets)
+            {
+                if (IsNetworkFile(kv.Key, kv.Value) && !Equals(kv.Value, kv.Key.GetValue(o)))
+                    throw ApiException.BadRequest("'" + Camel(kv.Key.Name) + "' can't be on another machine; copy the file to this one");
+            }
+            // Otherwise whoever changes the address could have the saved password sent to them.
+            bool moved = sets.Any(kv => IsDestination(kv.Key) && !Equals(kv.Value, kv.Key.GetValue(o)));
+            PropertyInfo kept = moved ? props.Values.FirstOrDefault(p => IsSecret(p) && !string.IsNullOrEmpty(p.GetValue(o) as string) && sets.All(kv => kv.Key != p)) : null;
+            if (kept != null)
+                throw ApiException.BadRequest("enter '" + Camel(kept.Name) + "' again, because the address it is sent to changed");
 
             List<string> changed = new List<string>();
             bool restart = false;

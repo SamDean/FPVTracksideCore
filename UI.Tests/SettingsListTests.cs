@@ -27,6 +27,8 @@ namespace UI.Tests
             public string Name { get; set; } = "Gate";
             public int Number { get; set; }
             public string Password { get; set; } = "";
+            public string HostName { get; set; } = "";
+            public string Filename { get; set; } = "";
         }
 
         // Only the settings lists of the window are asked for.
@@ -62,7 +64,7 @@ namespace UI.Tests
             AppSettingsList List(string name, bool canAdd) => new AppSettingsList
             {
                 Name = name, CanAdd = canAdd, Types = new List<AppSettingsListType> { new AppSettingsListType { Type = typeof(Gate), Label = "A gate" } },
-                Load = () => saved.Cast<Gate>().Select(g => (object)new Gate { Name = g.Name, Number = g.Number, Password = g.Password }).ToList(), Save = items => saved = items,
+                Load = () => saved.Cast<Gate>().Select(g => (object)new Gate { Name = g.Name, Number = g.Number, Password = g.Password, HostName = g.HostName }).ToList(), Save = items => saved = items,
             };
             ((Window)(object)window).Lists = new[] { List("gates", true), List("fixed", false) };
 
@@ -100,6 +102,17 @@ namespace UI.Tests
             Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"type\":\"Other\",\"values\":{}}]")).Item1);
             Assert.Equal(HttpStatusCode.BadRequest, (await Put("fixed", revision, "[{\"key\":0,\"values\":{}}]")).Item1);
             Assert.Equal(3, saved.Count);
+
+            // "Start" is second and has a password, which mustn't follow it to a new address.
+            string Move(string rest) => "[{\"key\":0,\"values\":{}},{\"key\":1,\"values\":{\"hostName\":\"elsewhere\"" + rest + "}},{\"key\":2,\"values\":{}}]";
+            Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, Move(""))).Item1);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, Move(",\"password\":\"********\""))).Item1);
+            Assert.Equal(HttpStatusCode.OK, (await Put("gates", revision, Move(",\"password\":\"new\""))).Item1);
+            Assert.Equal("new", ((Gate)saved[1]).Password);
+
+            revision = (string)JObject.Parse(await http.GetStringAsync("gates"))["revision"];
+            foreach (string file in new[] { @"\\\\elsewhere\\share\\a.wav", "//elsewhere/share/a.wav", @"\\\\?\\C:\\a.wav" })
+                Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"key\":0,\"values\":{\"filename\":\"" + file + "\"}}]")).Item1);
         }
     }
 }

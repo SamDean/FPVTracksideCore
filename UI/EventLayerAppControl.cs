@@ -286,6 +286,7 @@ namespace UI
             OBSRemoteControlManager.OBSRemoteControlConfig c = OBSRemoteControlManager.OBSRemoteControlConfig.Load(layer.Profile);
             List<OBSRemoteControlManager.OBSRemoteControlEvent> rules = (config.Rules ?? new List<AppObsRule>()).Select(FromRule).ToList();
 
+            string sentTo = c.Host + ":" + c.Port;
             c.Enabled = config.Enabled;
             if (!string.IsNullOrWhiteSpace(config.Host))
                 c.Host = config.Host.Trim();
@@ -293,6 +294,8 @@ namespace UI
                 c.Port = config.Port;
             if (config.Password != null && config.Password != AppSettings.MaskedSecret)
                 c.Password = config.Password;
+            else if (!string.IsNullOrEmpty(c.Password) && sentTo != c.Host + ":" + c.Port)
+                throw new ArgumentException("enter 'password' again, because the address it is sent to changed");
             c.RemoteControlEvents = rules;
 
             OBSRemoteControlManager.OBSRemoteControlConfig.Write(layer.Profile, c);
