@@ -271,6 +271,12 @@ namespace UI
 
         public void LoadTranslations()
         {
+            if (ApplicationProfileSettings.Instance.Language == "English" && Environment.GetEnvironmentVariable("FPVTRACKSIDE_TRANSLATION_SWEEP") != "1")
+            {
+                Translator.ClearPrimary();
+                return;
+            }
+
             Translator[] translators = TranslatorFactory.Load().ToArray();
 
             // Translation sweep: FPVTRACKSIDE_TRANSLATION_SWEEP=1 records every key the app asks for that the file is missing
