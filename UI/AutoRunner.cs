@@ -187,6 +187,25 @@ namespace UI
         public void LoadConfig(Profile profile)
         {
             Config = AutoRunnerConfig.Load(profile);
+
+            // A shorter wait counts for the one going on too.
+            TimeSpan longest = WaitFor(State);
+            if (Timer > longest)
+            {
+                Timer = pausedAt = longest;
+            }
+        }
+
+        private TimeSpan WaitFor(States state)
+        {
+            switch (state)
+            {
+                case States.WaitingRaceStart: return TimeSpan.FromSeconds(Config.SecondsToNextRace);
+                case States.WaitingRaceFinalLap: return TimeSpan.FromSeconds(Config.SecondsToFinishFinalLapAfterTimesUp);
+                case States.WaitingResults: return TimeSpan.FromSeconds(Config.SecondsToShowResults);
+                case States.WaitVideo: return TimeSpan.FromSeconds(Config.SecondsDelayIfStatic);
+                default: return TimeSpan.MaxValue;
+            }
         }
 
         public void SetState(States newState)
