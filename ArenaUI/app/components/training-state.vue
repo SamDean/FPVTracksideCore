@@ -7,7 +7,9 @@ const { isAdmin, canControl } = useFeed()
 const { videoFor } = useVideo()
 /** Long enough for a camera to have connected. */
 const VIDEO_MS = 6000
-const help = computed(() => props.day.state === 'waiting' ? helpFor(props.day.problem) : null)
+const help = computed(() => props.day.state === 'waiting' ? helpFor(props.day.problem) : props.day.state === 'timing' && props.day.problem ? helpFor(props.day.problem, true) : null)
+/** The race underneath runs on, but nobody's laps count. */
+const lost = computed(() => props.day.state === 'timing' && !!props.day.problem)
 const noVideo = computed(() => props.day.seats.length > 0 && !props.day.seats.some(({ channelId }) => videoFor(channelId)))
 const waited = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -25,7 +27,7 @@ onScopeDispose(() => clearTimeout(timer))
       <h1 v-if="title">
         {{ title }}
       </h1>
-      <p role="status" class="word" :class="{ going: day.state === 'timing' }">
+      <p class="word" :role="lost ? 'alert' : 'status'" :class="{ going: day.state === 'timing' && !lost, lost }">
         {{ help?.title ?? (day.state === 'paused' ? 'Paused' : 'Timing') }}
       </p>
     </div>
@@ -56,6 +58,12 @@ onScopeDispose(() => clearTimeout(timer))
   color: var(--color-coral-400);
   font-weight: 600;
   font-size: 1.15em;
+}
+
+.lost {
+  padding: 0 0.4em;
+  background: var(--color-coral-500);
+  color: var(--color-night-950);
 }
 
 .going {

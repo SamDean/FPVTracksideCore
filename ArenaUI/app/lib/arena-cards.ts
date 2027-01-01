@@ -192,7 +192,7 @@ function lineUp(c: CanvasRenderingContext2D, { pilots, mode }: RaceView, top: nu
 
 /** The race on the big screen: who flies, or how they finished. */
 export function raceScreen(story: RaceStory, state = raceState(story)): Drawing {
-  const finished = story.race.state === 'finished' && story.flown
+  const finished = story.race.state === 'finished' && (story.flown || story.byHand)
   return {
     key: `race|${story.name}|${state}|${story.view.pilots.map(pilot => `${pilot.position}${pilot.name}${pilot.gapText}${pilot.color}${pilot.channel.label}`).join()}|${story.podium[0]?.time}`,
     paint(c) {

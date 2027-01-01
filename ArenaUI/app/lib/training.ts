@@ -142,7 +142,8 @@ export function gapBeside({ pilots, ranking }: Pick<TrainingDay, 'pilots' | 'ran
 }
 
 /** What to do about training that is waiting, and the page for it. */
-export function helpFor(problem: string | null): { title: string, text: string, to?: string, link?: string } {
+export function helpFor(problem: string | null, timing = false): { title: string, text: string, to?: string, link?: string } {
+  if (problem && timing) return { title: problem, text: 'Laps are being missed until this is fixed.', to: '/settings/timers', link: 'Check the timer' }
   switch (problem) {
     case null: return { title: 'Starting', text: 'Timing starts by itself.' }
     case 'No timer is set up': return { title: problem, text: 'Timing starts by itself once one is connected.', to: '/settings/timers', link: 'Set up a timer' }

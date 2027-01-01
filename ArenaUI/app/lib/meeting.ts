@@ -19,6 +19,8 @@ export interface RaceStory {
   view: RaceView
   /** Someone finished a lap. */
   flown: boolean
+  /** It has places although nobody flew a lap, because someone set them. */
+  byHand: boolean
   /** First to third, and whoever ties with them. Empty in practice, and when nobody finished. */
   podium: Placing[]
   /** One line on how it ended, or null while there is nothing to say. */
@@ -86,7 +88,8 @@ function placing(race: Race, view: RaceView, pilot: PilotState): Placing {
     return { pilot, position, time: pilot.gapText, detail: view.targetLaps > 1 ? `Best ${view.targetLaps} laps` : 'Best lap' }
   }
   const best = `Best lap ${formatLap(pilot.bestMs)}`
-  const last = pilot.laps.at(-1)!
+  const last = pilot.laps.at(-1)
+  if (!last) return { pilot, position, time: '', detail: 'Set by hand' }
   const clock = formatLap(last.endMs)
   // Whoever flies longest wins an endurance race, so the laps are the result and the time only splits them.
   if (race.eventType !== 'Race') return { pilot, position, time: laps(pilot.laps.length), detail: `${clock}   ${best}` }
@@ -97,8 +100,9 @@ function raceStory(race: Race, roundName: string, channels: Channel[], channelCo
   const ended = race.state === 'finished'
   const view = buildRaceView({ race, detections: crossingsOf(race), channels, channelColors, ended })
   const flown = view.pilots.some(pilot => pilot.laps.length)
+  const byHand = ended && !flown && view.mode === 'race' && race.results.some(({ dnf }) => !dnf)
   const finishers = ended && view.mode !== 'practice' && race.results.length
-    ? view.pilots.filter(pilot => !pilot.out && pilot.laps.length && (view.mode === 'race' || /\d/.test(pilot.gapText)))
+    ? view.pilots.filter(pilot => !pilot.out && (pilot.laps.length || byHand) && (view.mode === 'race' || /\d/.test(pilot.gapText)))
     : []
   const podium = finishers.filter(pilot => pilot.position <= 3).map(pilot => placing(race, view, pilot))
   const winners = podium.filter(place => place.position === 1).map(place => place.pilot.name)
@@ -108,7 +112,7 @@ function raceStory(race: Race, roundName: string, channels: Channel[], channelCo
     else if (!flown) outcome = 'No laps'
     else outcome = view.mode === 'practice' ? `Fastest ${view.fastest!.name}` : 'No finishers'
   }
-  return { race, name: race.name, roundName, view, flown, podium, outcome }
+  return { race, name: race.name, roundName, view, flown, byHand, podium, outcome }
 }
 
 function lowest(values: number[]): number | null {
@@ -177,7 +181,7 @@ export function rankBy(pilots: PilotStory[], best: Best): { pilot: PilotStory, r
 
 /** The latest race with something to show, by when it ended. */
 export function latestFlown(races: RaceStory[]): RaceStory | null {
-  return races.filter(story => story.race.state === 'finished' && story.flown)
+  return races.filter(story => story.race.state === 'finished' && (story.flown || story.byHand))
     .reduce<RaceStory | null>((latest, story) => !latest || (story.race.end ?? '') >= (latest.race.end ?? '') ? story : latest, null)
 }
 

@@ -157,6 +157,11 @@ test('each reason to wait says what to do', () => {
   assert.equal(helpFor('The timer didn\'t start').title, 'The timer didn\'t start')
 })
 
+test('a timer lost while training runs says that laps are missed', () => {
+  assert.match(helpFor('The timer isn\'t connected', true).text, /missed/)
+  assert.match(helpFor('The timer isn\'t connected').text, /starts by itself/)
+})
+
 test('days come from the training races, also one left running overnight', () => {
   const race = (eventType: string, start: string | null, end: string | null): { eventType: string, start: string | null, end: string | null } => ({ eventType, start, end })
   assert.deepEqual(daysFlown([race('Training', '2026-12-29T22:00:00+08:00', '2026-12-31T01:00:00+08:00'), race('Race', '2026-11-01T10:00:00', '2026-11-01T10:02:00'), race('Training', null, null)], '2027-01-02'), ['2027-01-02', '2026-12-31', '2026-12-30', '2026-12-29'])

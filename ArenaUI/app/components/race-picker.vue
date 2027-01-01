@@ -2,11 +2,11 @@
 import { matchesRace, type RaceStory, type RoundStory } from '~/lib/meeting'
 
 // Every race by round, found by typing any part of its name or a pilot in it.
-const props = defineProps<{ rounds: RoundStory[], picked: string | null }>()
-const emit = defineEmits<{ pick: [raceId: string], accept: [raceId: string] }>()
+const props = defineProps<{ rounds: RoundStory[], picked: string | null, /** A round without races, when that is what is picked. */ pickedRound?: string | null }>()
+const emit = defineEmits<{ pick: [raceId: string], accept: [raceId: string], round: [roundId: string] }>()
 const search = ref('')
 const list = useTemplateRef('list')
-const shown = computed(() => props.rounds.map(({ round, name, races }) => ({ id: round.id, name, races: races.filter(story => matchesRace(story, search.value.trim())) })).filter(round => round.races.length))
+const shown = computed(() => props.rounds.map(({ round, name, races }) => ({ id: round.id, name, races: races.filter(story => matchesRace(story, search.value.trim())) })).filter(round => round.races.length || !search.value.trim()))
 const first = computed(() => shown.value[0]?.races[0]?.race.id ?? null)
 
 function colorOf(story: RaceStory): { background: string, color: string } | undefined {
@@ -46,6 +46,12 @@ watch(() => [props.picked, shown.value.length] as const, async () => {
       <section v-for="round in shown" :key="round.id">
         <h3>{{ round.name }}</h3>
         <ul>
+          <li v-if="!round.races.length">
+            <button type="button" :aria-current="round.id === pickedRound" @click="emit('round', round.id)">
+              <b>–</b>
+              <span class="name">No races yet</span>
+            </button>
+          </li>
           <li v-for="story in round.races" :key="story.race.id">
             <button type="button" :aria-current="story.race.id === picked" @click="emit('pick', story.race.id)">
               <b :style="colorOf(story)">{{ story.race.raceNumber }}</b>

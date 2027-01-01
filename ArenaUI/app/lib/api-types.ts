@@ -63,6 +63,25 @@ export interface Round {
   raceCount: number
 }
 
+/** A round that was just made, and who found no free channel in it. */
+export interface RoundMade extends Round { leftOut: string[] }
+
+export interface RoundFormat { key: string, name: string, description: string | null, /** The most it takes. Null for any number. */ pilots: number | null }
+
+/** A place in the qualifying order, by the best laps in a row. */
+export interface Seed { seed: number, pilotId: string, name: string, bestSeconds: number | null, races: number }
+
+export type TotalBy = 'Points' | 'BestLaps' | 'EventLaps' | 'RaceTime' | 'LapCount' | 'PackCount'
+
+export interface RoundTotals {
+  by: TotalBy
+  stage: string | null
+  /** How many laps in a row are timed, when it is about those. */
+  laps: number | null
+  rounds: Round[]
+  pilots: { position: number, pilotId: string, name: string, bracket: string | null, total: number, timeSeconds: number | null, perRound: (number | null)[] }[]
+}
+
 export interface Seat {
   pilotId: string
   name: string

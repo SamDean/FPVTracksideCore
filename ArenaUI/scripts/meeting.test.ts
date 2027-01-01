@@ -128,3 +128,12 @@ test('races are found by name, round or pilot', () => {
 test('ordinals', () => {
   assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal), ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '101st'])
 })
+
+test('a result set by hand counts, although nobody flew a lap', () => {
+  const story = event([{ times: { ann: [], bob: [], cat: [] }, results: [['bob', 1], ['ann', 2], ['cat', 8, true]] }])
+  const race = story.races[0]!
+  assert.deepEqual([race.flown, race.byHand, race.outcome], [false, true, 'bob'])
+  assert.deepEqual(race.podium.map(({ pilot, position, detail }) => [pilot.name, position, detail]), [['bob', 1, 'Set by hand'], ['ann', 2, 'Set by hand']])
+  assert.equal(latestFlown(story.races), race)
+  assert.equal(event([{ times: { ann: [], bob: [] }, results: [['ann', 8, true], ['bob', 8, true]] }]).races[0]!.outcome, 'No laps')
+})
