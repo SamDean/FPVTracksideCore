@@ -222,8 +222,15 @@ namespace Webb.Api
             }
         }
 
+        // Held by the web server while it answers a request.
+        public object Answering { get; set; }
+
         private object Await(Task<object> task)
         {
+            // Others needn't wait for it too.
+            bool held = Answering != null && Monitor.IsEntered(Answering);
+            if (held)
+                Monitor.Exit(Answering);
             try
             {
                 if (!task.Wait((int)UIThreadTimeout.TotalMilliseconds, Stopping))
@@ -240,6 +247,11 @@ namespace Webb.Api
                 if (inner is ApiException)
                     throw inner;
                 throw new ApiException(502, "upstream", inner.Message);
+            }
+            finally
+            {
+                if (held)
+                    Monitor.Enter(Answering);
             }
         }
 
@@ -317,7 +329,8 @@ namespace Webb.Api
                 "Filter with ?state=pending|running|finished, ?round=<round ID>, ?pilot=<pilot ID or name> and ?externalId=.", array: true, query: new[] { "state", "round", "pilot", "externalId" });
             Write("POST", "races", "Races", "Create a race", typeof(RaceCreateRequest), typeof(RaceDto), CreateRace, status: 201);
             Get("races/current", "Races", "Get the race selected in FPVTrackside", typeof(RaceDto), r => ToDto(CurrentRaceOr404()));
-            Get("races/{raceId}", "Races", "Get a race with its laps and results", typeof(RaceDto), r => ToDto(RaceRef(r)));
+            Get("races/{raceId}", "Races", "Get a race with its laps and results", typeof(RaceDto), r => ToDto(RaceRef(r), LastFilter(r)),
+                "?last=20 gives only each pilot's last 20 laps, for a race that goes on all day.", query: new[] { "last" });
             Write("DELETE", "races/{raceId}", "Races", "Delete a race", null, typeof(OkDto), DeleteRace,
                 "Refused (409) while the race is running.");
             Write("POST", "races/{raceId}/reset", "Races", "Clear a race's laps and results so it can be re-run", null, typeof(RaceDto), ResetRace,
@@ -336,8 +349,8 @@ namespace Webb.Api
                 "Filter with ?pilot=<pilot ID or name>.", array: true, query: new[] { "pilot" });
             Write("POST", "races/{raceId}/laps", "Laps", "Add a lap-line crossing", typeof(LapCreateRequest), typeof(PilotLapsDto), AddLap,
                 "Works on any race, finished or not; laps, results and lap records are rebuilt. Adding a crossing within 250 ms of an existing valid one does nothing, so retries are safe.", status: 201);
-            Get("races/{raceId}/detections", "Laps", "List a race's timing crossings (lap lines and split gates)", typeof(DetectionDto), r => Detections(RaceRef(r), PilotFilter(r)),
-                "Filter with ?pilot=<pilot ID or name>. Includes invalid crossings.", array: true, query: new[] { "pilot" });
+            Get("races/{raceId}/detections", "Laps", "List a race's timing crossings (lap lines and split gates)", typeof(DetectionDto), r => LastOfEach(Detections(RaceRef(r), PilotFilter(r)), d => d.PilotId, LastFilter(r)),
+                "Filter with ?pilot=<pilot ID or name>, and ?last=20 for only each pilot's last 20. Includes invalid crossings.", array: true, query: new[] { "pilot", "last" });
             Write("PATCH", "races/{raceId}/detections/{detectionId}", "Laps", "Count or discount a crossing", typeof(DetectionPatchRequest), typeof(PilotLapsDto), PatchDetection,
                 "Invalidating a lap-line crossing merges the laps either side of it; validating one splits them again.");
             Write("POST", "races/{raceId}/lap-corrections", "Laps", "Apply a lap-timing correction", typeof(LapCorrectionRequest), typeof(LapCorrectionResultDto), LapCorrection,
@@ -1409,10 +1422,29 @@ namespace Webb.Api
             return Fill(new RaceSummaryDto(), race);
         }
 
-        private RaceDto ToDto(Race race)
+        private static int? LastFilter(ApiRequest r)
+        {
+            string last = r.Query["last"];
+            if (string.IsNullOrEmpty(last))
+                return null;
+            int count;
+            if (!int.TryParse(last, out count) || count < 1)
+                throw ApiException.BadRequest("'last' must be a number from 1");
+            return count;
+        }
+
+        private static List<T> LastOfEach<T>(List<T> oldestFirst, Func<T, Guid> pilot, int? last)
+        {
+            if (!last.HasValue)
+                return oldestFirst;
+            HashSet<T> kept = oldestFirst.GroupBy(pilot).SelectMany(g => g.TakeLast(last.Value)).ToHashSet();
+            return oldestFirst.Where(kept.Contains).ToList();
+        }
+
+        private RaceDto ToDto(Race race, int? last = null)
         {
             RaceDto dto = Fill(new RaceDto(), race);
-            dto.Laps = Laps(race, null);
+            dto.Laps = LastOfEach(Laps(race, null), l => l.PilotId, last);
             dto.Results = Results(race);
             return dto;
         }

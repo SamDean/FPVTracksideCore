@@ -147,7 +147,10 @@ namespace UI
 
         // The arena works through the web server. Without HTTPServer, only this PC can connect to it.
         [Browsable(false)]
-        public bool NeedsWebServer { get { return HTTPServer || OpenArena; } }
+        // Taken offline from the menu, until FPVTrackside restarts.
+        public static bool WebServerOffline { get; set; }
+
+        public bool NeedsWebServer { get { return !WebServerOffline && (HTTPServer || OpenArena); } }
 
         [Category("Web")]
         [DisplayName("Auto start Web & API Server")]

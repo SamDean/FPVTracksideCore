@@ -4,8 +4,8 @@ using Newtonsoft.Json;
 using RaceLib;
 using Sound;
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Collections.Specialized;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
@@ -14,6 +14,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Web;
 using Tools;
 
@@ -39,6 +40,12 @@ namespace Webb
         private volatile HttpListener listener;
         private readonly object listenerLock = new object();
         private CancellationTokenSource stopping;
+
+        // Requests are answered one at a time, but received and sent at each device's own pace, so a
+        // phone with a bad connection doesn't keep the others waiting.
+        private const int MaxBody = 16 * 1024 * 1024;
+        private readonly object answering = new object();
+        private readonly ConcurrentDictionary<HttpListenerContext, bool> busy = new ConcurrentDictionary<HttpListenerContext, bool>();
 
         public string Url { get; set; }
 
@@ -84,7 +91,7 @@ namespace Webb
             this.raceControl = raceControl;
             Changes = new Api.ChangeFeed(eventManager);
             RestApi = new Api.RestApi(eventManager, raceControl, invokeOnUIThread,
-                () => eventManager.EventId == Guid.Empty ? null : Path.Combine(EventsPath(), eventManager.EventId.ToString()), appControl, soundManager);
+                () => eventManager.EventId == Guid.Empty ? null : Path.Combine(EventsPath(), eventManager.EventId.ToString()), appControl, soundManager) { Answering = answering };
         }
 
         // For the event selection screen: no event is open, so the API can only
@@ -92,7 +99,7 @@ namespace Webb
         public EventWebServer(string eventStorageLocation, Action<Action> invokeOnUIThread, IEventOpener eventOpener)
             : this(eventStorageLocation, new ToolColor[0])
         {
-            RestApi = new Api.RestApi(invokeOnUIThread, eventOpener);
+            RestApi = new Api.RestApi(invokeOnUIThread, eventOpener) { Answering = answering };
         }
 
         private EventWebServer(string eventStorageLocation, IEnumerable<ToolColor> channelColors)
@@ -215,19 +222,51 @@ namespace Webb
                     continue;
                 }
 
-                // One bad request (a client that hung up, a framework-rejected
-                // request such as a POST without Content-Length, a handler bug)
-                // must not tear down the listener for everyone else.
-                try
-                {
-                    OnRequest?.Invoke();
-                    HandleRequest(context);
-                }
-                catch (Exception ex)
-                {
+                OnRequest?.Invoke();
+                Task.Run(() => Serve(context));
+            }
+        }
+
+        private async Task Serve(HttpListenerContext context)
+        {
+            // One bad request (a client that hung up, a framework-rejected
+            // request such as a POST without Content-Length, a handler bug)
+            // must not tear down the listener for everyone else.
+            busy[context] = true;
+            try
+            {
+                await HandleRequest(context);
+            }
+            catch (Exception ex)
+            {
+                if (running)
                     Logger.HTTP.LogException(this, ex);
-                    try { context.Response.Abort(); } catch { }
+                try { context.Response.Abort(); } catch { }
+            }
+            finally
+            {
+                busy.TryRemove(context, out _);
+            }
+        }
+
+        // Null when it's too long.
+        private static async Task<string> ReadBody(HttpListenerRequest request)
+        {
+            if (request.ContentLength64 > MaxBody)
+                return null;
+            using (MemoryStream body = new MemoryStream())
+            {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = await request.InputStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
+                {
+                    if (body.Length + read > MaxBody)
+                        return null;
+                    body.Write(buffer, 0, read);
                 }
+                body.Position = 0;
+                using (StreamReader reader = new StreamReader(body, Encoding.UTF8))
+                    return reader.ReadToEnd();
             }
         }
 
@@ -266,7 +305,7 @@ namespace Webb
             return listener;
         }
 
-        private void HandleRequest(HttpListenerContext context)
+        private async Task HandleRequest(HttpListenerContext context)
         {
             HttpListenerResponse response = context.Response;
 
@@ -291,33 +330,39 @@ namespace Webb
             if (Changes != null && Changes.TryKeep(context))
                 return;
 
-            byte[] buffer = Response(context);
+            string body = await ReadBody(context.Request);
+            byte[] buffer = new byte[0];
+            if (body == null)
+            {
+                response.StatusCode = 413;
+                response.KeepAlive = false;
+            }
+            else
+            {
+                lock (answering)
+                {
+                    if (!running)
+                    {
+                        response.Abort();
+                        return;
+                    }
+                    buffer = Response(context, body);
+                }
+            }
             // Get a response stream and write the response to it.
             response.ContentLength64 = buffer.Length;
             System.IO.Stream output = response.OutputStream;
-            output.Write(buffer, 0, buffer.Length);
+            await output.WriteAsync(buffer, 0, buffer.Length);
             // You must close the output stream.
             output.Close();
         }
 
         private static readonly string[] controlPages = { Arena.ArenaUi.Prefix, Seeder.SeederUi.Prefix, "api" };
 
-        private byte[] Response(HttpListenerContext context)
+        private byte[] Response(HttpListenerContext context, string requestBody)
         {
             string path = Uri.UnescapeDataString(context.Request.Url.AbsolutePath);
             string[] requestPath = path.Split('/').Where(s => !string.IsNullOrEmpty(s)).ToArray();
-
-            NameValueCollection nameValueCollection;
-            string requestBody;
-            using (Stream receiveStream = context.Request.InputStream)
-            {
-                using (StreamReader readStream = new StreamReader(receiveStream, System.Text.Encoding.UTF8))
-                {
-                    string documentContents = readStream.ReadToEnd();
-                    requestBody = documentContents;
-                    nameValueCollection = HttpUtility.ParseQueryString(documentContents);
-                }
-            }
 
             if (context.Request.HttpMethod == "OPTIONS")
             {
@@ -638,9 +683,20 @@ namespace Webb
             lock (listenerLock)
             {
                 running = false;
+                // On Windows the listener can't stop while a device is still connected.
+                foreach (HttpListenerContext context in busy.Keys)
+                {
+                    try { context.Response.Abort(); } catch (ObjectDisposedException) { }
+                }
                 listener?.Abort();
             }
             thread?.Join();
+
+            // Nothing may use the event any more once this returns.
+            if (Monitor.TryEnter(answering, TimeSpan.FromSeconds(10)))
+                Monitor.Exit(answering);
+            else
+                Logger.HTTP.Log(this, "A request is still being answered", null, Logger.LogType.Error);
 
             return true;
         }

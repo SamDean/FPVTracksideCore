@@ -81,8 +81,18 @@ namespace DB.JSON
 
                 return result;
             }
-            catch
+            catch (Exception e)
             {
+                // The next save would replace it, so keep what might still be rescued by hand.
+                Logger.Input.Log(null, "Can't read " + filename + ", kept as .unreadable", e.Message, Logger.LogType.Error);
+                try
+                {
+                    File.Copy(filename, filename + ".unreadable", true);
+                }
+                catch (IOException copying)
+                {
+                    Logger.Input.LogException(null, copying);
+                }
                 return new T[0];
             }
         }
@@ -112,7 +122,14 @@ namespace DB.JSON
             {
                 try
                 {
-                    File.WriteAllText(filename, json);
+                    // Written beside it and then put in its place, so losing power halfway leaves the old one whole.
+                    string unfinished = filename + ".tmp";
+                    using (FileStream stream = new FileStream(unfinished, FileMode.Create, FileAccess.Write, FileShare.None))
+                    {
+                        stream.Write(Encoding.UTF8.GetBytes(json));
+                        stream.Flush(true);
+                    }
+                    File.Move(unfinished, filename, true);
 
                     lock (cache)
                     {

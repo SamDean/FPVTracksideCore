@@ -6,7 +6,7 @@ namespace Composition
 {
     public static class PictureFile
     {
-        private const long MaxPixels = 50000000;
+        private const long MaxPixels = 24000000;
 
         // A picture from outside, decoded and written again as a JPEG no bigger than asked. So it is only a
         // picture, without what phones add to it, such as where it was taken. Null when it isn't one.

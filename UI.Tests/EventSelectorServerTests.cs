@@ -349,6 +349,32 @@ namespace UI.Tests
         }
 
         [Fact]
+        public async Task ADeviceThatStallsHoldsUpNobody()
+        {
+            File.WriteAllBytes(Path.Combine(data.FullName, "httpfiles", "big.bin"), new byte[40 * 1024 * 1024]);
+            var server = new EventWebServer(null, null, new Opener());
+            int port = FreePort();
+            server.Url = "http://localhost:" + port + "/";
+            server.Start();
+            using var http = new HttpClient { BaseAddress = new Uri(server.Url), Timeout = TimeSpan.FromSeconds(3) };
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("api/v1")).StatusCode);
+
+            var stalled = new List<TcpClient>();
+            foreach (string request in new[] { "POST /api/v1/pilots HTTP/1.1\r\nHost: localhost:" + port + "\r\nContent-Length: 1000\r\n\r\n{", "GET /httpfiles/big.bin HTTP/1.1\r\nHost: localhost:" + port + "\r\n\r\n" })
+            {
+                var client = new TcpClient("localhost", port) { ReceiveBufferSize = 1024 };
+                client.GetStream().Write(System.Text.Encoding.ASCII.GetBytes(request));
+                stalled.Add(client);
+            }
+            await Task.Delay(300);
+            Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("api/v1")).StatusCode);
+            Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await http.PostAsync("api/v1/pilots", new ByteArrayContent(new byte[17 * 1024 * 1024]))).StatusCode);
+
+            await Task.Run(server.Dispose).WaitAsync(TimeSpan.FromSeconds(5));
+            stalled.ForEach(c => c.Dispose());
+        }
+
+        [Fact]
         public async Task ServerCanStopStraightAfterStarting()
         {
             int port = FreePort();

@@ -702,13 +702,11 @@ namespace UI.Nodes
             }
         }
 
-        // Like OpenWebServer, changes the setting for this session only
         public void StopWebServer()
         {
             if (eventWebServer != null && eventWebServer.Running)
             {
-                ApplicationProfileSettings.Instance.HTTPServer = false;
-                ApplicationProfileSettings.Instance.OpenArena = false;
+                ApplicationProfileSettings.WebServerOffline = true;
                 eventWebServer.Stop();
             }
         }
@@ -730,12 +728,10 @@ namespace UI.Nodes
         {
             if (eventWebServer != null)
             {
-                // Already running for the arena: opening a page on this PC doesn't need the network.
+                // Opening a page on this PC doesn't need the network, so sharing stays as it is set.
+                ApplicationProfileSettings.WebServerOffline = false;
                 if (!eventWebServer.Running)
-                {
-                    ApplicationProfileSettings.Instance.HTTPServer = true;
                     eventWebServer.Start();
-                }
             }
             return eventWebServer != null;
         }

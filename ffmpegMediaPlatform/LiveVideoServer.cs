@@ -113,7 +113,13 @@ namespace FfmpegMediaPlatform
                     process.BeginOutputReadLine();
                     process.BeginErrorReadLine();
                     if (!WaitForPort(RtspPort))
+                    {
+                        Logger.VideoLog.Log(this, "The live video server didn't open its port; trying again", null, Logger.LogType.Error);
+                        // Otherwise it would count as running from now on.
+                        if (!process.HasExited)
+                            process.Kill();
                         return false;
+                    }
                     webRtcPort = port;
                     return true;
                 }

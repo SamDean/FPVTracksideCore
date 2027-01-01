@@ -83,6 +83,7 @@ export const isSilent = (): boolean => quiet.value > 0 || away.value !== null
 const EVENT_MS = 5000
 /** How often to read a training race that nothing was heard about. It holds the whole day, so not every second. */
 const QUIET_MS = 10000
+const TRAINING_LAPS = 40
 const AWAY_MS = 60000
 /** Long enough for FPVTrackside to have left, when it comes back too fast to be caught out. */
 const LEFT_MS = 6000
@@ -172,13 +173,15 @@ async function poll(): Promise<void> {
   }
   else if (inTraining.value && !told && signature && changes?.readyState === EventSource.OPEN && JSON.stringify(current) === currentText && performance.now() - crossingsAt < QUIET_MS) control.value = next
   else {
-    const crossings = await api.get<Detection[]>(`races/${current.id}/detections`)
+    // Training is one race all day, and its leaderboard is read separately.
+    const last = inTraining.value ? `?last=${TRAINING_LAPS}` : ''
+    const crossings = await api.get<Detection[]>(`races/${current.id}/detections${last}`)
     const key = JSON.stringify([current, crossings.map(d => [d.id, d.valid, d.lapNumber, d.raceTimeMs])])
     // Results can settle a moment after the race ends, and laps can be marshalled later.
     crossingsAt = performance.now()
     currentText = JSON.stringify(current)
     if (key !== signature || (next.state === 'finished' && !inTraining.value)) {
-      race.value = await api.get<Race>(`races/${current.id}`)
+      race.value = await api.get<Race>(`races/${current.id}${last}`)
       detections.value = crossings
       signature = key
     }
