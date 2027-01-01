@@ -285,6 +285,16 @@ namespace UI
                         ChannelVideoNode channelNode = kvp.Key;
                         MotionDetector motionDetector = kvp.Value;
 
+                        // A camera that drops out says nothing about its pilots.
+                        if (channelNode.FrameNode.Source?.HasPicture == false)
+                        {
+                            lock (channelHasMotion)
+                            {
+                                channelHasMotion.Remove(channelNode.Channel);
+                            }
+                            continue;
+                        }
+
                         Color[] colors = channelNode.FrameNode.GetColorData();
                         if (colors == null)
                             continue;
