@@ -1,0 +1,149 @@
+// The parts of documentation/REST_API.md this app reads.
+
+export type Role = 'none' | 'seeder' | 'operator' | 'admin'
+export type RaceState = 'pending' | 'running' | 'finished'
+export type ControlState = 'none' | 'ready' | 'starting' | 'running' | 'finished'
+
+export interface ApiInfo {
+  version: string
+  eventId: string | null
+  eventName: string | null
+  role: Role
+  signedInAs: string
+  signedInVia: 'this-computer' | 'session' | 'key' | 'environment-token' | 'anonymous'
+  raceControlEnabled: boolean
+}
+
+export interface Channel {
+  id: string
+  label: string
+  band: string
+  number: number
+  frequency: number
+}
+
+export interface EventInfo {
+  id: string
+  name: string
+  eventType: string
+  laps: number
+  pbLaps: number
+  raceLengthSeconds: number
+  start: string
+  channels: Channel[]
+  pilotCount: number
+}
+
+export interface Pilot {
+  id: string
+  name: string
+  firstName: string | null
+  lastName: string | null
+  aircraft: string | null
+  catchPhrase: string | null
+  practicePilot: boolean
+  channel: Channel | null
+}
+
+export interface Round {
+  id: string
+  number: number
+  name: string | null
+  eventType: string
+  order: number
+  stage: string | null
+  raceCount: number
+}
+
+export interface Seat {
+  pilotId: string
+  name: string
+  channel: Channel
+}
+
+export interface RaceSummary {
+  id: string
+  roundId: string
+  roundNumber: number
+  raceNumber: number
+  name: string
+  eventType: string
+  state: RaceState
+  isCurrent: boolean
+  start: string | null
+  end: string | null
+  targetLaps: number
+  bracket: string
+  pilots: Seat[]
+}
+
+export interface Lap {
+  id: string
+  detectionId: string
+  pilotId: string
+  /** 0 is the holeshot. */
+  number: number
+  valid: boolean
+  lengthSeconds: number
+  raceTimeSeconds: number
+}
+
+export interface Detection {
+  id: string
+  pilotId: string
+  raceTimeMs: number
+  isLapEnd: boolean
+  /** 0 is the lap line, higher numbers are split gates. */
+  timingSystemIndex: number
+  lapNumber: number
+  valid: boolean
+}
+
+export interface Result {
+  pilotId: string
+  name: string
+  position: number
+  points: number
+  lapsFinished: number
+  timeSeconds: number
+  dnf: boolean
+}
+
+export interface Race extends RaceSummary {
+  laps: Lap[]
+  results: Result[]
+}
+
+/** The whole event in one read, without the crossings. */
+export interface Meeting {
+  event: EventInfo
+  pilots: Pilot[]
+  rounds: Round[]
+  races: Race[]
+}
+
+export interface RaceControl {
+  state: ControlState
+  canStart: boolean
+  raceControlEnabled: boolean
+  elapsedSeconds: number
+  currentRace: RaceSummary | null
+  nextRace: RaceSummary | null
+}
+
+export interface ChannelVideo {
+  channelId: string
+  /** Shared by channels on the same camera. Null until the camera streams. */
+  path: string | null
+  x: number
+  y: number
+  width: number
+  height: number
+  mirrored: boolean
+}
+
+export interface LiveVideo {
+  /** 0 while the video server starts. */
+  port: number
+  channels: ChannelVideo[]
+}

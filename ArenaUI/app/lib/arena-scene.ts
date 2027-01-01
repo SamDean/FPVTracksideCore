@@ -1,0 +1,396 @@
+import {
+  type BufferGeometry, CircleGeometry, type Group, Mesh, MeshBasicMaterial, NoToneMapping, PerspectiveCamera, Points, Raycaster, Scene,
+  SRGBColorSpace, Vector2, Vector3, VideoTexture, WebGLRenderer,
+} from 'three'
+import type { VideoFeed } from '../composables/use-video.ts'
+import { FloorBars } from './arena-bars.ts'
+import { loadArenaFont } from './arena-canvas.ts'
+import { buildHall } from './arena-hall.ts'
+import { LapGroup } from './arena-laps.ts'
+import { MAX_SCREENS, MAX_TILES, placePanel, tilesPerPilot } from './arena-layout.ts'
+import { Panel } from './arena-panel.ts'
+import { Podium } from './arena-podium.ts'
+import { createShapes, type Shapes } from './arena-shapes.ts'
+import { type Card, type LiveShow, type Pose, POSES, type Show } from './arena-show.ts'
+import { featuredPilot, type RaceView } from './race-state.ts'
+
+const BOARDS_EVERY_MS = 50
+/** New screens drawn in one frame, so a wall of forty doesn't stop the arena while it is made. */
+const CARDS_PER_FRAME = 3
+
+/** Draws the arena. Knows nothing of Vue or the API: pages hand it a race and its clock, or a show. */
+export class ArenaScene {
+  private readonly renderer: WebGLRenderer
+  private readonly scene = new Scene()
+  private readonly camera = new PerspectiveCamera(46, 16 / 9, 0.1, 200)
+  private readonly swing: (seconds: number) => void
+  private readonly shapes: Shapes
+  private readonly mark: Mesh
+  private readonly panels = new Map<string, Panel>()
+  private readonly groups = new Map<string, LapGroup>()
+  private readonly videoTextures = new Map<HTMLVideoElement, VideoTexture>()
+  private readonly raycaster = new Raycaster()
+  private readonly pointer = new Vector2()
+  private readonly look = new Vector2()
+  private readonly sway = new Vector2()
+  private readonly observer: ResizeObserver
+  private readonly bars: FloorBars
+  private readonly podium = new Podium()
+  private readonly departing: { panels: Panel[], groups: LapGroup[] } = { panels: [], groups: [] }
+  private readonly at = new Vector3(...POSES.live.from)
+  private readonly aim = new Vector3(...POSES.live.to)
+  private live: LiveShow | null = null
+  private show: Show | null = null
+  private view: RaceView | null = null
+  private pose: Pose = POSES.live
+  private placed = false
+  private cardsToDraw = false
+  private hovered: string | null = null
+  private motion = true
+  private fontReady = false
+  private names = ''
+  private tiles = MAX_TILES
+  private layer = 0
+  private back = 1
+  private seconds = 0
+  private lastFrame = 0
+  private boardsAt = -Infinity
+
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly videoFor: (channelId: string) => VideoFeed | null) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
+    this.renderer.toneMapping = NoToneMapping
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
+    this.swing = buildHall(this.scene)
+    this.shapes = createShapes()
+    this.bars = new FloorBars(this.shapes)
+    this.scene.add(this.bars.group, this.podium.group)
+    this.mark = new Mesh(new CircleGeometry(0.12, 4), new MeshBasicMaterial({ color: '#05161c', fog: false }))
+    this.scene.add(this.mark)
+
+    this.observer = new ResizeObserver(() => this.resize())
+    this.observer.observe(canvas.parentElement!)
+    this.resize()
+    window.addEventListener('pointermove', this.onLook)
+    canvas.addEventListener('pointermove', this.onHover)
+    canvas.addEventListener('click', this.onClick)
+    document.addEventListener('visibilitychange', this.onVisibility)
+    this.onVisibility()
+  }
+
+  /** Live and Replay. */
+  setLive(live: LiveShow): void {
+    const arriving = !!this.show
+    const changed = live.view?.raceId !== this.view?.raceId || arriving
+    this.live = live
+    if (arriving) {
+      this.show = null
+      this.podium.show([])
+      this.bars.show([])
+    }
+    this.pose = POSES.live
+    this.view = live.view
+    const ids = new Set(live.view?.pilots.map(pilot => pilot.id))
+    // A new race is simply there. Coming from another page, pilots already on a screen glide to their place.
+    this.keepPanels(arriving || !changed ? ids : new Set(), !arriving)
+    this.keepGroups(arriving || !changed ? ids : new Set(), !arriving)
+    for (const pilot of live.view?.pilots ?? []) {
+      const { panel, isNew } = this.panelFor(pilot.id)
+      if (isNew) panel.arrives = arriving && this.motion
+      panel.highlight(false, pilot.color)
+      this.groupFor(pilot.id, arriving).recolor(pilot.color)
+    }
+    this.tiles = live.view ? tilesPerPilot(live.view) : MAX_TILES
+    this.boardsAt = -Infinity
+    this.useFont(live.view?.pilots.map(pilot => pilot.name).join('') ?? '')
+  }
+
+  /** Every other page. */
+  setShow(show: Show): void {
+    this.live = null
+    this.show = show
+    this.pose = show.pose
+    this.view = show.laps
+    this.keepPanels(new Set(show.cards.map(card => card.id)), false)
+    this.keepGroups(new Set(show.laps?.pilots.map(pilot => pilot.id)), false)
+    for (const pilot of show.laps?.pilots ?? []) {
+      const group = this.groupFor(pilot.id, true)
+      group.rises = true
+      group.recolor(pilot.color)
+    }
+    for (const card of show.cards) {
+      const panel = this.panels.get(card.id)
+      if (!panel) continue
+      Object.assign(panel.slot, card.slot)
+      panel.highlight(this.stands(card), card.color)
+    }
+    this.tiles = show.laps ? tilesPerPilot(show.laps) : MAX_TILES
+    this.cardsToDraw = true
+    this.useFont(show.text)
+    if (this.fontReady) this.showFloor(show)
+  }
+
+  setMotion(on: boolean): void {
+    this.motion = on
+  }
+
+  dispose(): void {
+    this.renderer.setAnimationLoop(null)
+    this.observer.disconnect()
+    window.removeEventListener('pointermove', this.onLook)
+    this.canvas.removeEventListener('pointermove', this.onHover)
+    this.canvas.removeEventListener('click', this.onClick)
+    document.removeEventListener('visibilitychange', this.onVisibility)
+    this.keepPanels(new Set(), true)
+    this.keepGroups(new Set(), true)
+    for (const panel of this.departing.panels) panel.dispose()
+    for (const group of this.departing.groups) group.dispose()
+    this.bars.dispose()
+    this.podium.dispose()
+    for (const texture of this.videoTextures.values()) texture.dispose()
+    this.scene.traverse((part) => {
+      if (!(part instanceof Mesh || part instanceof Points)) return
+      const material = part.material as MeshBasicMaterial
+      material.map?.dispose()
+      material.dispose()
+      ;(part.geometry as BufferGeometry).dispose()
+    })
+    for (const shape of Object.values(this.shapes)) shape.dispose()
+    this.renderer.dispose()
+    this.renderer.forceContextLoss()
+  }
+
+  private panelFor(id: string): { panel: Panel, isNew: boolean } {
+    const known = this.panels.get(id)
+    if (known) return { panel: known, isNew: false }
+    const panel = new Panel(id, this.shapes, this.layer++ % (MAX_SCREENS + 1))
+    this.panels.set(id, panel)
+    this.scene.add(panel.group, panel.ghost)
+    return { panel, isNew: true }
+  }
+
+  private groupFor(id: string, rises: boolean): LapGroup {
+    let group = this.groups.get(id)
+    if (!group) {
+      group = new LapGroup(this.shapes)
+      group.rises = rises
+      this.groups.set(id, group)
+      this.scene.add(group.group)
+    }
+    return group
+  }
+
+  private keepPanels(ids: Set<string>, atOnce: boolean): void {
+    for (const [id, panel] of this.panels) {
+      if (ids.has(id)) continue
+      this.panels.delete(id)
+      if (atOnce || !this.motion || !panel.group.visible) this.dropPanel(panel)
+      else {
+        panel.leave()
+        this.departing.panels.push(panel)
+      }
+    }
+  }
+
+  private keepGroups(ids: Set<string>, atOnce: boolean): void {
+    for (const [id, group] of this.groups) {
+      if (ids.has(id)) continue
+      this.groups.delete(id)
+      if (atOnce || !this.motion || !group.group.visible) this.dropGroup(group)
+      else this.departing.groups.push(group)
+    }
+  }
+
+  private dropPanel(panel: Panel): void {
+    this.scene.remove(panel.group, panel.ghost)
+    panel.dispose()
+  }
+
+  private dropGroup(group: LapGroup): void {
+    this.scene.remove(group.group)
+    group.dispose()
+  }
+
+  private useFont(text: string): void {
+    const names = [...new Set(text)].sort().join('')
+    if (names === this.names && this.fontReady) return
+    this.names = names
+    loadArenaFont(names)
+      .catch((error: unknown) => console.warn('The arena font could not load', error))
+      .finally(() => {
+        if (names !== this.names) return
+        this.fontReady = true
+        for (const panel of this.panels.values()) panel.forgetText()
+        for (const group of this.groups.values()) group.forgetText()
+        this.bars.forgetText()
+        this.podium.forgetText()
+        this.boardsAt = -Infinity
+        this.cardsToDraw = true
+        if (this.show) this.showFloor(this.show)
+      })
+  }
+
+  private showFloor(show: Show): void {
+    this.bars.show(show.floor)
+    this.podium.show(show.podium)
+  }
+
+  private drawCards(cards: Card[]): void {
+    let drawn = 0
+    this.cardsToDraw = false
+    for (const card of cards) {
+      if (drawn >= CARDS_PER_FRAME) {
+        this.cardsToDraw = true
+        return
+      }
+      const { panel, isNew } = this.panelFor(card.id)
+      if (isNew) {
+        Object.assign(panel.slot, card.slot)
+        panel.highlight(this.stands(card), card.color)
+        if (this.motion) panel.enter()
+      }
+      if (panel.card(card.key, card.detail, card.paint)) drawn++
+    }
+  }
+
+  private resize(): void {
+    const { clientWidth, clientHeight } = this.canvas.parentElement!
+    if (!clientWidth || !clientHeight) return
+    this.renderer.setSize(clientWidth, clientHeight, false)
+    this.camera.aspect = clientWidth / clientHeight
+    this.camera.updateProjectionMatrix()
+    this.back = Math.max(1, 1.55 / this.camera.aspect)
+    // Changing the size clears the picture, and the next frame is too late to hide it.
+    if (this.placed) this.renderer.render(this.scene, this.camera)
+  }
+
+  private readonly onVisibility = (): void => {
+    this.lastFrame = performance.now()
+    this.renderer.setAnimationLoop(document.hidden ? null : this.frame)
+  }
+
+  private readonly onLook = (event: PointerEvent): void => {
+    this.look.set(event.clientX / window.innerWidth * 2 - 1, event.clientY / window.innerHeight * 2 - 1)
+  }
+
+  private readonly onHover = (event: PointerEvent): void => {
+    const id = this.pilotAt(event)
+    this.canvas.style.cursor = id ? 'pointer' : ''
+    if (id === this.hovered) return
+    this.hovered = id
+    for (const card of this.show?.cards ?? []) this.panels.get(card.id)?.highlight(this.stands(card), card.color)
+  }
+
+  private readonly onClick = (event: MouseEvent): void => {
+    const id = this.pilotAt(event)
+    if (id) (this.live ?? this.show)?.onPick(id)
+  }
+
+  private pilotAt(event: MouseEvent): string | null {
+    const box = this.canvas.getBoundingClientRect()
+    this.pointer.set((event.clientX - box.left) / box.width * 2 - 1, 1 - (event.clientY - box.top) / box.height * 2)
+    this.raycaster.setFromCamera(this.pointer, this.camera)
+    const screens = this.raycaster.intersectObjects(this.onScreens(), true)[0]?.object.userData.pilotId as string | undefined
+    if (screens || this.live) return screens ?? null
+    const bar = this.raycaster.intersectObjects(this.bars.group.children.filter(child => child.visible), true).find(hit => hit.object.visible && hit.object.parent?.userData.pick)
+    return (bar?.object.parent?.userData.pick as string | undefined) ?? null
+  }
+
+  /** Whether a screen comes forward, for the keyboard or the pointer. */
+  private stands(card: Card): boolean {
+    return card.id === this.show?.highlight || (card.id === this.hovered && card.picks !== false)
+  }
+
+  private onScreens(): Group[] {
+    return [...this.panels.values()].filter(panel => panel.group.visible).map(panel => panel.group)
+  }
+
+  private readonly textureOf = (feed: VideoFeed): VideoTexture => {
+    let texture = this.videoTextures.get(feed.element)
+    if (!texture) {
+      texture = new VideoTexture(feed.element)
+      texture.colorSpace = SRGBColorSpace
+      this.videoTextures.set(feed.element, texture)
+    }
+    return texture
+  }
+
+  /** Text, and who is on which screen. Times show tenths, so this needn't run every frame. */
+  private updateScreens({ pinned, waiting }: LiveShow, view: RaceView, now: number | null): void {
+    const featured = featuredPilot(view, now, pinned)
+    let place = 1
+    for (const pilot of view.pilots) {
+      const panel = this.panels.get(pilot.id)!
+      placePanel(panel.slot, pilot.id === featured ? 0 : place++, view.pilots.length)
+      if (panel.arrives) panel.enter()
+      panel.size = pilot.id === featured ? 'big' : panel.slot.scale < 0.9 ? 'small' : 'row'
+      panel.show(pilot, now, waiting, this.videoFor(pilot.channel.id), this.textureOf)
+      this.groups.get(pilot.id)!.show(pilot)
+    }
+    for (const [element, texture] of this.videoTextures) {
+      if (element.srcObject) continue
+      texture.dispose()
+      this.videoTextures.delete(element)
+    }
+  }
+
+  private readonly frame = (time: number): void => {
+    const delta = Math.min(0.1, Math.max(0, (time - this.lastFrame) / 1000))
+    this.lastFrame = time
+    if (this.motion) this.seconds += delta
+    this.swing(this.seconds)
+
+    const ease = this.motion ? 1 - Math.exp(-4 * delta) : 1
+    const { live, show, view } = this
+    let marked = false
+    if (this.fontReady) {
+      const now = live ? live.clock() : Infinity
+      if (live && view && time - this.boardsAt >= BOARDS_EVERY_MS) {
+        this.boardsAt = time
+        this.updateScreens(live, view, now)
+      }
+      if (show && this.cardsToDraw) this.drawCards(show.cards)
+      for (const panel of this.panels.values()) panel.glide(ease)
+      for (let i = 0; view && i < view.pilots.length; i++) {
+        const pilot = view.pilots[i]!
+        const group = this.groups.get(pilot.id)!
+        if (show) group.show(pilot)
+        if (group.glide(pilot, i, view.pilots.length, this.tiles, now, ease, this.mark)) marked = true
+      }
+      this.bars.glide(ease)
+      this.podium.glide(ease, !this.motion)
+      this.clearDeparted(ease)
+    }
+    this.mark.visible = marked
+    this.moveCamera(delta)
+    this.renderer.render(this.scene, this.camera)
+    this.placed = true
+  }
+
+  private clearDeparted(ease: number): void {
+    const { panels, groups } = this.departing
+    for (let i = panels.length - 1; i >= 0; i--) {
+      panels[i]!.glide(ease)
+      if (panels[i]!.gone || !this.motion) this.dropPanel(panels.splice(i, 1)[0]!)
+    }
+    for (let i = groups.length - 1; i >= 0; i--) {
+      if (groups[i]!.sink(ease * 1.6) || !this.motion) this.dropGroup(groups.splice(i, 1)[0]!)
+    }
+  }
+
+  private moveCamera(delta: number): void {
+    const { from, to } = this.pose
+    const travel = this.motion && this.placed ? 1 - Math.exp(-2.6 * delta) : 1
+    this.at.x += (from[0] - this.at.x) * travel
+    this.at.y += (from[1] - this.at.y) * travel
+    this.at.z += (from[2] * this.back - this.at.z) * travel
+    this.aim.x += (to[0] - this.aim.x) * travel
+    this.aim.y += (to[1] - this.aim.y) * travel
+    this.aim.z += (to[2] - this.aim.z) * travel
+
+    const settle = this.motion ? 1 - Math.exp(-2.5 * delta) : 1
+    this.sway.x += ((this.motion ? this.look.x * 1.5 : 0) - this.sway.x) * settle
+    this.sway.y += ((this.motion ? -this.look.y * 0.7 : 0) - this.sway.y) * settle
+    this.camera.position.set(this.at.x + this.sway.x, this.at.y + this.sway.y, this.at.z)
+    this.camera.lookAt(this.aim)
+  }
+}

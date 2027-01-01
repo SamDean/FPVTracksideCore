@@ -1,0 +1,184 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+@theme static {
+  --font-sans: 'Barlow Condensed', sans-serif;
+
+  --color-coral-50: #fff1f1;
+  --color-coral-100: #ffdfe0;
+  --color-coral-200: #ffc5c7;
+  --color-coral-300: #ff9da1;
+  --color-coral-400: #ff8a8f;
+  --color-coral-500: #ff4d55;
+  --color-coral-600: #ed2630;
+  --color-coral-700: #c81922;
+  --color-coral-800: #a51920;
+  --color-coral-900: #881c22;
+  --color-coral-950: #4b090d;
+
+  --color-night-50: #f4fafc;
+  --color-night-100: #e6f3f7;
+  --color-night-200: #cfe6ee;
+  --color-night-300: #a9c6d0;
+  --color-night-400: #8db1bd;
+  --color-night-500: #5c8b9a;
+  --color-night-600: #2a6475;
+  --color-night-700: #174452;
+  --color-night-800: #123a46;
+  --color-night-900: #0c2c36;
+  --color-night-950: #05161c;
+}
+
+.dark {
+  --ui-radius: 0;
+  --ui-primary: var(--color-coral-500);
+  --ui-bg: var(--color-night-950);
+  --ui-bg-muted: #08222b;
+  --ui-bg-elevated: var(--color-night-900);
+  --ui-bg-accented: var(--color-night-800);
+  --ui-bg-inverted: #ffffff;
+  --ui-text-dimmed: var(--color-night-400);
+  --ui-text-muted: var(--color-night-300);
+  --ui-text-toned: var(--color-night-200);
+  --ui-text: #ffffff;
+  --ui-text-highlighted: #ffffff;
+  --ui-text-inverted: var(--color-night-950);
+  --ui-border: var(--color-night-700);
+  --ui-border-muted: var(--color-night-800);
+  --ui-border-accented: var(--color-night-600);
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-night-950);
+    scrollbar-color: var(--color-night-600) transparent;
+  }
+
+  body {
+    font-size: 1.125rem;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+}
+
+html[data-motion='off'] *,
+html[data-motion='off'] *::before,
+html[data-motion='off'] *::after {
+  transition-duration: 0s !important;
+  animation-duration: 0s !important;
+}
+
+/* The arena's light and crowd, without the 3D, behind the pages that are for reading. */
+.hall {
+  min-height: 100dvh;
+  background:
+    linear-gradient(to bottom, transparent, var(--color-night-950) 24rem),
+    conic-gradient(from 168deg at 18% -6rem, transparent, rgb(207 238 250 / 0.13) 9deg, transparent 18deg),
+    conic-gradient(from 176deg at 54% -6rem, transparent, rgb(255 106 112 / 0.13) 7deg, transparent 14deg),
+    conic-gradient(from 174deg at 86% -6rem, transparent, rgb(207 238 250 / 0.13) 9deg, transparent 18deg),
+    var(--color-night-950);
+  background-repeat: no-repeat;
+}
+
+/* Whatever a page writes over the arena. One unit is a pixel at 1440 by 900, as on the live view. */
+.over-arena {
+  container-type: size;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  > * {
+    --u: min(calc(100cqw / 1440), calc(100cqh / 900));
+    font-size: calc(20 * var(--u));
+    line-height: 1.3;
+    animation: arrive 0.5s ease-out backwards;
+  }
+
+  :is(a, button, input, [tabindex]) {
+    pointer-events: auto;
+  }
+}
+
+/* Either side of the big screen or the podium. */
+.beside-left {
+  position: absolute;
+  left: calc(32 * var(--u));
+  top: 20cqh;
+  width: calc(50cqw - 400 * var(--u));
+
+  h1 {
+    overflow-wrap: anywhere;
+    font-size: 3em;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  p {
+    margin-top: 0.5em;
+    overflow-wrap: anywhere;
+  }
+}
+
+.beside-right {
+  position: absolute;
+  right: calc(32 * var(--u));
+  top: 12cqh;
+  display: flex;
+  flex-direction: column;
+  width: min(calc(50cqw - 353 * var(--u)), calc(400 * var(--u)));
+  height: 46cqh;
+}
+
+.arena-note {
+  position: absolute;
+  inset: 40cqh 0 auto;
+  font-size: calc(30 * var(--u));
+  text-align: center;
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: 0 1.2em;
+  }
+}
+
+/* Rows that change places slide instead of jumping. */
+.place-move {
+  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0 0.2em;
+  white-space: nowrap;
+
+  th {
+    padding: 0.2em 0.7em;
+    color: var(--color-night-300);
+    font-weight: 500;
+    text-align: right;
+  }
+
+  td {
+    padding: 0.35em 0.7em;
+    background: var(--color-night-900);
+    text-align: right;
+  }
+
+  .start {
+    text-align: left;
+  }
+}

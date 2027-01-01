@@ -1,0 +1,321 @@
+{
+  "laps": [
+    {
+      "id": "0cd79e7f-e9c1-4599-acda-b8048e19c0ab",
+      "detectionId": "90b96071-5fcf-43e7-8ff9-d0591ee56ce2",
+      "pilotId": "b5c75a9c-f3d1-4075-890a-858b888e4400",
+      "number": 0,
+      "valid": true,
+      "start": "2027-01-01T18:10:40.326+08:00",
+      "end": "2027-01-01T18:10:44.377+08:00",
+      "lengthSeconds": 4.05,
+      "raceTimeSeconds": 4.05
+    },
+    {
+      "id": "dffbdbd1-13c9-4446-b135-b1887da229f0",
+      "detectionId": "57d9f84c-1439-448c-b3aa-bfdcf57be71d",
+      "pilotId": "16f37482-6f15-4e34-a485-3e0ec86e9657",
+      "number": 0,
+      "valid": true,
+      "start": "2027-01-01T18:10:40.326+08:00",
+      "end": "2027-01-01T18:10:44.549+08:00",
+      "lengthSeconds": 4.223,
+      "raceTimeSeconds": 4.222
+    },
+    {
+      "id": "902a946c-fd6b-45a1-a5bd-4e7b9a2a7c2f",
+      "detectionId": "59bccc42-4572-4107-8602-5c1165e41291",
+      "pilotId": "112f4658-e28b-4b79-a0a8-21df36479571",
+      "number": 0,
+      "valid": true,
+      "start": "2027-01-01T18:10:40.326+08:00",
+      "end": "2027-01-01T18:10:46.069+08:00",
+      "lengthSeconds": 5.743,
+      "raceTimeSeconds": 5.742
+    },
+    {
+      "id": "8d54e85d-e1ca-44a4-bf3c-692a56a20641",
+      "detectionId": "6fc79711-6378-4cf1-9460-3500087e078f",
+      "pilotId": "ad83eb10-3516-4c52-a92a-cc2b48b37808",
+      "number": 0,
+      "valid": true,
+      "start": "2027-01-01T18:10:40.327+08:00",
+      "end": "2027-01-01T18:10:46.235+08:00",
+      "lengthSeconds": 5.908,
+      "raceTimeSeconds": 5.908
+    },
+    {
+      "id": "b1727f58-316f-4202-bf6a-94f129336014",
+      "detectionId": "e3a375d1-2af7-4bfb-8024-e17608dbab31",
+      "pilotId": "ad83eb10-3516-4c52-a92a-cc2b48b37808",
+      "number": 1,
+      "valid": true,
+      "start": "2027-01-01T18:10:46.234+08:00",
+      "end": "2027-01-01T18:11:09.176+08:00",
+      "lengthSeconds": 22.942,
+      "raceTimeSeconds": 28.849
+    },
+    {
+      "id": "7815069d-bfdf-4d2f-ba7a-9a443e332e93",
+      "detectionId": "add61df8-a24e-4ebe-9547-6a0a32398c0a",
+      "pilotId": "16f37482-6f15-4e34-a485-3e0ec86e9657",
+      "number": 1,
+      "valid": true,
+      "start": "2027-01-01T18:10:44.549+08:00",
+      "end": "2027-01-01T18:11:09.982+08:00",
+      "lengthSeconds": 25.433,
+      "raceTimeSeconds": 29.655
+    },
+    {
+      "id": "5ccb78c8-ca89-4fe8-902b-298bb5750d05",
+      "detectionId": "72edaeec-333d-44be-abe8-96d588bf1f39",
+      "pilotId": "112f4658-e28b-4b79-a0a8-21df36479571",
+      "number": 1,
+      "valid": true,
+      "start": "2027-01-01T18:10:46.068+08:00",
+      "end": "2027-01-01T18:11:10.690+08:00",
+      "lengthSeconds": 24.621,
+      "raceTimeSeconds": 30.363
+    },
+    {
+      "id": "1984e605-93e9-431b-b9e7-7921e9b887b3",
+      "detectionId": "2a65809f-67ba-479b-b845-646045a0fa6c",
+      "pilotId": "b5c75a9c-f3d1-4075-890a-858b888e4400",
+      "number": 1,
+      "valid": true,
+      "start": "2027-01-01T18:10:44.376+08:00",
+      "end": "2027-01-01T18:11:12.071+08:00",
+      "lengthSeconds": 27.694,
+      "raceTimeSeconds": 31.744
+    },
+    {
+      "id": "594f86c4-fc65-44e3-9947-9e34af842d04",
+      "detectionId": "73d965d5-fe57-4f2f-ab8d-738a12747638",
+      "pilotId": "ad83eb10-3516-4c52-a92a-cc2b48b37808",
+      "number": 2,
+      "valid": true,
+      "start": "2027-01-01T18:11:09.176+08:00",
+      "end": "2027-01-01T18:11:32.141+08:00",
+      "lengthSeconds": 22.964,
+      "raceTimeSeconds": 51.814
+    },
+    {
+      "id": "02c93ead-a8cc-4a48-b4de-7d5b952a700c",
+      "detectionId": "2885394d-a5e5-45e7-a5af-7c52204acb3f",
+      "pilotId": "112f4658-e28b-4b79-a0a8-21df36479571",
+      "number": 2,
+      "valid": true,
+      "start": "2027-01-01T18:11:10.690+08:00",
+      "end": "2027-01-01T18:11:34.094+08:00",
+      "lengthSeconds": 23.404,
+      "raceTimeSeconds": 53.767
+    },
+    {
+      "id": "2cda0c98-803f-420d-b89f-be7483cc1343",
+      "detectionId": "3b5221be-2f52-47ae-b3b8-f986bcadd332",
+      "pilotId": "16f37482-6f15-4e34-a485-3e0ec86e9657",
+      "number": 2,
+      "valid": true,
+      "start": "2027-01-01T18:11:09.982+08:00",
+      "end": "2027-01-01T18:11:34.455+08:00",
+      "lengthSeconds": 24.473,
+      "raceTimeSeconds": 54.128
+    },
+    {
+      "id": "8870ccd6-2b10-4620-932d-7bd967bc85c9",
+      "detectionId": "5d50e70e-13a2-464a-81e0-2698f1c4c333",
+      "pilotId": "b5c75a9c-f3d1-4075-890a-858b888e4400",
+      "number": 2,
+      "valid": true,
+      "start": "2027-01-01T18:11:12.071+08:00",
+      "end": "2027-01-01T18:11:39.402+08:00",
+      "lengthSeconds": 27.331,
+      "raceTimeSeconds": 59.075
+    },
+    {
+      "id": "02d2e47b-18eb-41be-b052-88f3b11d6809",
+      "detectionId": "991b4770-6da3-4233-af59-3fb5a21563b8",
+      "pilotId": "ad83eb10-3516-4c52-a92a-cc2b48b37808",
+      "number": 3,
+      "valid": true,
+      "start": "2027-01-01T18:11:32.140+08:00",
+      "end": "2027-01-01T18:11:54.293+08:00",
+      "lengthSeconds": 22.153,
+      "raceTimeSeconds": 73.966
+    },
+    {
+      "id": "e8dc77e3-40d5-4ab9-b72c-d7753667cd73",
+      "detectionId": "529ec93d-b239-4103-9217-001c7231abe2",
+      "pilotId": "112f4658-e28b-4b79-a0a8-21df36479571",
+      "number": 3,
+      "valid": true,
+      "start": "2027-01-01T18:11:34.094+08:00",
+      "end": "2027-01-01T18:11:58.127+08:00",
+      "lengthSeconds": 24.032,
+      "raceTimeSeconds": 77.8
+    },
+    {
+      "id": "47bbe8df-1628-4c32-8219-0a14abc9808b",
+      "detectionId": "28f1dbea-ee4f-4b0d-aa1b-bc45f11e90fe",
+      "pilotId": "16f37482-6f15-4e34-a485-3e0ec86e9657",
+      "number": 3,
+      "valid": true,
+      "start": "2027-01-01T18:11:34.455+08:00",
+      "end": "2027-01-01T18:11:59.734+08:00",
+      "lengthSeconds": 25.279,
+      "raceTimeSeconds": 79.407
+    },
+    {
+      "id": "ad5b2fd7-dd8e-4be3-8713-1ff4ae61efa4",
+      "detectionId": "114c4b9f-1ceb-4f6a-abd6-84ea18bd1b4f",
+      "pilotId": "b5c75a9c-f3d1-4075-890a-858b888e4400",
+      "number": 3,
+      "valid": true,
+      "start": "2027-01-01T18:11:39.402+08:00",
+      "end": "2027-01-01T18:12:05.952+08:00",
+      "lengthSeconds": 26.55,
+      "raceTimeSeconds": 85.625
+    },
+    {
+      "id": "90c55d1a-d0fd-4ca6-a2b1-ca1aa3377255",
+      "detectionId": "2558e9ae-3641-43fa-833d-336d023f626f",
+      "pilotId": "ad83eb10-3516-4c52-a92a-cc2b48b37808",
+      "number": 4,
+      "valid": true,
+      "start": "2027-01-01T18:11:54.293+08:00",
+      "end": "2027-01-01T18:12:17.413+08:00",
+      "lengthSeconds": 23.119,
+      "raceTimeSeconds": 97.086
+    },
+    {
+      "id": "41b21afb-4871-495f-9f18-f417f6c90597",
+      "detectionId": "9e4389ca-9cd9-4265-87c5-53a98bbfa029",
+      "pilotId": "112f4658-e28b-4b79-a0a8-21df36479571",
+      "number": 4,
+      "valid": true,
+      "start": "2027-01-01T18:11:58.126+08:00",
+      "end": "2027-01-01T18:12:22.778+08:00",
+      "lengthSeconds": 24.652,
+      "raceTimeSeconds": 102.451
+    },
+    {
+      "id": "90c0312a-4b97-46d5-93e6-18660649c1ac",
+      "detectionId": "7eb6d106-36f9-47c1-9033-3430f0c04f78",
+      "pilotId": "16f37482-6f15-4e34-a485-3e0ec86e9657",
+      "number": 4,
+      "valid": true,
+      "start": "2027-01-01T18:11:59.733+08:00",
+      "end": "2027-01-01T18:12:24.073+08:00",
+      "lengthSeconds": 24.34,
+      "raceTimeSeconds": 103.746
+    },
+    {
+      "id": "0e619a3d-c2f8-4339-ae07-2b7421c7b2a0",
+      "detectionId": "467752d3-9801-4e13-b757-c2fc26b82d56",
+      "pilotId": "b5c75a9c-f3d1-4075-890a-858b888e4400",
+      "number": 4,
+      "valid": true,
+      "start": "2027-01-01T18:12:05.951+08:00",
+      "end": "2027-01-01T18:12:33.108+08:00",
+      "lengthSeconds": 27.156,
+      "raceTimeSeconds": 112.781
+    }
+  ],
+  "results": [
+    {
+      "pilotId": "ad83eb10-3516-4c52-a92a-cc2b48b37808",
+      "name": "MaximalGoose",
+      "position": 1,
+      "points": 0,
+      "lapsFinished": 4,
+      "timeSeconds": 68.059,
+      "dnf": false
+    },
+    {
+      "pilotId": "112f4658-e28b-4b79-a0a8-21df36479571",
+      "name": "Wheelzfpv",
+      "position": 2,
+      "points": 0,
+      "lapsFinished": 4,
+      "timeSeconds": 72.057,
+      "dnf": false
+    },
+    {
+      "pilotId": "16f37482-6f15-4e34-a485-3e0ec86e9657",
+      "name": "SpicyMayo",
+      "position": 3,
+      "points": 0,
+      "lapsFinished": 4,
+      "timeSeconds": 74.091,
+      "dnf": false
+    },
+    {
+      "pilotId": "b5c75a9c-f3d1-4075-890a-858b888e4400",
+      "name": "Pitstop",
+      "position": 4,
+      "points": 0,
+      "lapsFinished": 4,
+      "timeSeconds": 81.037,
+      "dnf": false
+    }
+  ],
+  "id": "91a7006c-c6a5-4623-8c6a-e816a23321f7",
+  "roundId": "6d9b1038-5950-40b9-80c3-69cdb722b7e4",
+  "roundNumber": 1,
+  "raceNumber": 1,
+  "name": "Time Trial 1-1",
+  "eventType": "TimeTrial",
+  "state": "finished",
+  "isCurrent": false,
+  "start": "2027-01-01T18:10:40.327+08:00",
+  "end": "2027-01-01T18:13:10.327+08:00",
+  "targetLaps": 3,
+  "bracket": "None",
+  "externalId": 0,
+  "pilots": [
+    {
+      "pilotId": "112f4658-e28b-4b79-a0a8-21df36479571",
+      "name": "Wheelzfpv",
+      "channel": {
+        "id": "00000009-0000-0000-0000-000000000000",
+        "label": "R1",
+        "band": "Raceband",
+        "number": 1,
+        "frequency": 5658
+      }
+    },
+    {
+      "pilotId": "ad83eb10-3516-4c52-a92a-cc2b48b37808",
+      "name": "MaximalGoose",
+      "channel": {
+        "id": "0000000b-0000-0000-0000-000000000000",
+        "label": "R3",
+        "band": "Raceband",
+        "number": 3,
+        "frequency": 5732
+      }
+    },
+    {
+      "pilotId": "16f37482-6f15-4e34-a485-3e0ec86e9657",
+      "name": "SpicyMayo",
+      "channel": {
+        "id": "0000000d-0000-0000-0000-000000000000",
+        "label": "R5",
+        "band": "Raceband",
+        "number": 5,
+        "frequency": 5806
+      }
+    },
+    {
+      "pilotId": "b5c75a9c-f3d1-4075-890a-858b888e4400",
+      "name": "Pitstop",
+      "channel": {
+        "id": "0000000f-0000-0000-0000-000000000000",
+        "label": "R7",
+        "band": "Raceband",
+        "number": 7,
+        "frequency": 5880
+      }
+    }
+  ]
+}

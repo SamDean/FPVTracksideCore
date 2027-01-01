@@ -1,0 +1,26 @@
+{
+  "name": "fpvtrackside-arena",
+  "private": true,
+  "type": "module",
+  "description": "FPVTrackside arena: a 3D race view in the browser, driven by the REST API.",
+  "scripts": {
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "typecheck": "nuxt typecheck",
+    "test": "node --test scripts/race-state.test.ts scripts/arena-layout.test.ts scripts/meeting.test.ts",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@iconify-json/lucide": "^1.2.142",
+    "@nuxt/ui": "^4.11.3",
+    "nuxt": "^4.6.1",
+    "tailwindcss": "^4.3.3",
+    "three": "^0.188.0",
+    "typescript": "^6.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "vue-tsc": "^3.4.5"
+  }
+}
