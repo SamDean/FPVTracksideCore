@@ -3,13 +3,14 @@ import { helpFor, type TrainingDay } from '~/lib/training'
 
 // What training is doing now, and what to do about it when it can't time.
 const props = defineProps<{ day: TrainingDay, title?: string }>()
-const { isAdmin, canControl } = useFeed()
+const { isAdmin, canControl, control } = useFeed()
 const { videoFor } = useVideo()
 /** Long enough for a camera to have connected. */
 const VIDEO_MS = 6000
-const help = computed(() => props.day.state === 'waiting' ? helpFor(props.day.problem) : props.day.state === 'timing' && props.day.problem ? helpFor(props.day.problem, true) : null)
 /** The race underneath runs on, but nobody's laps count. */
-const lost = computed(() => props.day.state === 'timing' && !!props.day.problem)
+const problem = computed(() => props.day.problem ?? (props.day.state === 'timing' && control.value?.timerConnected === false ? 'The timer isn\'t connected' : null))
+const lost = computed(() => props.day.state === 'timing' && !!problem.value)
+const help = computed(() => props.day.state === 'waiting' || lost.value ? helpFor(problem.value, lost.value) : null)
 const noVideo = computed(() => props.day.seats.length > 0 && !props.day.seats.some(({ channelId }) => videoFor(channelId)))
 const waited = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined

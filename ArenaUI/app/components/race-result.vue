@@ -14,15 +14,11 @@ const place = (id: string): number => order.value.indexOf(id) + 1
 
 async function save(): Promise<void> {
   const { id } = props.race.race
-  let saved = 0
+  const others = pilots.filter(pilot => !place(pilot.id)).map(pilot => ({ pilot: pilot.id, dnf: true }))
   await edit(async () => {
-    for (const pilot of pilots) {
-      await api.write('PUT', `races/${id}/pilots/${pilot.id}/result`, place(pilot.id) ? { position: place(pilot.id) } : { dnf: true })
-      saved++
-    }
+    await api.write('PUT', `races/${id}/results`, [...order.value.map(pilot => ({ pilot })), ...others])
     emit('saved', id)
   })
-  if (problem.value && saved) problem.value = `Only ${saved} of ${pilots.length} places were saved. Save again. ${problem.value}`
 }
 </script>
 

@@ -16,8 +16,7 @@ const raceMenu = computed(() => {
   return [
     [
       item('Change line-up', 'i-lucide-users', 'seats', running),
-      // A bracket would go on after the first pilot's place was saved, so there it can only be corrected.
-      ...hasPlaces(race.race.eventType) && race.race.pilots.length && (!props.round.round.stage || race.race.state === 'finished') ? [item('Set result by hand', 'i-lucide-trophy', 'result', running)] : [],
+      ...hasPlaces(race.race.eventType) && race.race.pilots.length ? [item('Set result by hand', 'i-lucide-trophy', 'result', running)] : [],
     ],
     [
       ...race.race.state === 'finished' ? [item('Reset race', 'i-lucide-rotate-ccw', 'reset')] : [],
@@ -28,7 +27,7 @@ const raceMenu = computed(() => {
 const roundMenu = computed(() => [
   [
     ...props.round.races.length && props.missing ? [item(`Add the ${props.missing} who ${props.missing === 1 ? 'isn\'t' : 'aren\'t'} in it`, 'i-lucide-user-plus', 'fill')] : [],
-    ...props.round.round.stage ? [] : [item('Start a bracket or format', 'i-lucide-network', 'format')],
+    ...props.round.round.makesRounds ? [] : [item('Start a bracket or format', 'i-lucide-network', 'format')],
     item('Totals', 'i-lucide-sigma', 'totals'),
   ],
   [item('Add a race', 'i-lucide-plus', 'add-race'), item('Rename round', 'i-lucide-pencil', 'rename'), item('Delete round', 'i-lucide-trash-2', 'delete-round')],

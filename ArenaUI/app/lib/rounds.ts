@@ -25,6 +25,16 @@ export const KINDS = [
   { value: 'Game', label: 'Team game', text: 'Teams score at the gates.' },
 ]
 
+/** What the next round is flown as when nobody says: qualifying leads to races once it decides who meets whom. */
+export const nextKind = (how: How, eventType: string): string => eventType === 'TimeTrial' && (how === 'Ordered' || how === 'Seeded') ? 'Race' : eventType
+export const kindName = (eventType: string): string => KINDS.find(({ value }) => value === eventType)?.label.toLowerCase() ?? eventType
+
+/** A bracket or format whose last round this is, with every race flown: it makes no more. */
+export function isOver({ round, races }: RoundStory, rounds: RoundStory[]): boolean {
+  return !!round.makesRounds && races.length > 0 && races.every(({ race }) => race.state === 'finished')
+    && !rounds.some(({ round: other }) => other.stage === round.stage && other.order > round.order)
+}
+
 /** Only these have places, and so results to set by hand. */
 export const hasPlaces = (eventType: string): boolean => ['Race', 'Endurance', 'AggregateLaps', 'Enduro'].includes(eventType)
 
@@ -95,7 +105,6 @@ export const TOTALS: { by: TotalBy, label: string }[] = [
   { by: 'EventLaps', label: 'Race laps' },
   { by: 'RaceTime', label: 'Race time' },
   { by: 'LapCount', label: 'Laps flown' },
-  { by: 'PackCount', label: 'Packs' },
 ]
 
 export function totalRule({ by, laps }: Pick<RoundTotals, 'by' | 'laps'>): string {

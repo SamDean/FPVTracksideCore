@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Channel, Pilot, Race, Round, RoundFormat, RoundTotals, Seat, Seed } from '../app/lib/api-types.ts'
 import type { RoundStory } from '../app/lib/meeting.ts'
-import { cuts, formatsFor, formatTotal, fromPoints, fromSeeds, pilotsIn, qualifying, racers, rank, seatPilot, seatsOf, tapFinish } from '../app/lib/rounds.ts'
+import { cuts, formatsFor, formatTotal, fromPoints, fromSeeds, isOver, nextKind, pilotsIn, qualifying, racers, rank, seatPilot, seatsOf, tapFinish } from '../app/lib/rounds.ts'
 
 const pilot = (id: string, practicePilot = false): Pilot => ({ id, name: id.toUpperCase(), practicePilot } as Pilot)
 const channel = (n: number): Channel => ({ id: `c${n}`, label: `R${n}`, band: 'Raceband', number: n, frequency: 5600 + n })
@@ -66,4 +66,21 @@ test('totals read as times or as counts', () => {
   assert.equal(formatTotal('BestLaps', { total: 0, timeSeconds: 65.25 }), '1:05.25')
   assert.equal(formatTotal('BestLaps', { total: 0, timeSeconds: null }), '–')
   assert.equal(formatTotal('Points', { total: 12, timeSeconds: null }), '12')
+})
+
+test('after a time trial the best pilots race, and anything else stays what it was', () => {
+  assert.equal(nextKind('Ordered', 'TimeTrial'), 'Race')
+  assert.equal(nextKind('Seeded', 'TimeTrial'), 'Race')
+  assert.equal(nextKind('Shuffle', 'TimeTrial'), 'TimeTrial')
+  assert.equal(nextKind('Ordered', 'Endurance'), 'Endurance')
+})
+
+test('a bracket is finished when its last round is flown', () => {
+  const part = (order: number, state: string, makesRounds = true, stage = 'Double Elimination'): RoundStory => ({ round: { id: `b${order}`, order, stage, makesRounds } as Round, name: '', races: [{ race: { state } as Race } as RoundStory['races'][number]] })
+  const first = part(1, 'finished'), last = part(2, 'finished')
+  assert.equal(isOver(last, [first, last]), true)
+  assert.equal(isOver(first, [first, last]), false)
+  assert.equal(isOver(part(2, 'pending'), [first]), false)
+  assert.equal(isOver(part(2, 'finished', false), []), false)
+  assert.equal(isOver(first, [first, part(3, 'pending', false, 'Other')]), true)
 })

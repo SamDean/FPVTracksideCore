@@ -60,6 +60,8 @@ export interface Round {
   eventType: string
   order: number
   stage: string | null
+  /** Its stage is a bracket or other format, which makes its next rounds. */
+  makesRounds?: boolean
   raceCount: number
 }
 
@@ -198,6 +200,8 @@ export interface RaceControl {
   elapsedSeconds: number
   /** How long the current race has been stopped in all, once it was resumed. */
   pausedSeconds: number
+  /** False during a race means that laps are being lost. */
+  timerConnected: boolean
   /** Pilots who are out of the current race. */
   crashedOut: string[]
   /** Why the last start came to nothing after the countdown had begun. */

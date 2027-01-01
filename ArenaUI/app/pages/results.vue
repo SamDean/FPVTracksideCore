@@ -13,7 +13,7 @@ type View = keyof typeof VIEWS
 const route = useRoute()
 const router = useRouter()
 const { connection, event } = useFeed()
-const { story, problem } = useMeeting()
+const { story, problem, refresh } = useMeeting()
 const { photoOf } = usePilots()
 const arena = useArenaFits(() => 0)
 
@@ -119,9 +119,12 @@ const plainRows = computed(() => (picked.value?.view.pilots ?? []).map(pilot => 
       <p v-if="picked.view.fastest" class="text-toned">
         Fastest lap <b class="text-white"><span aria-hidden="true">◆ </span>{{ formatLap(picked.view.fastest.ms) }}</b> {{ picked.view.fastest.name }}
       </p>
-      <UButton v-if="picked.flown" size="xl" color="primary" class="replay mt-[1.2em]" :to="`/replay/${picked.race.id}`">
-        Watch the replay
-      </UButton>
+      <div class="replay mt-[1.2em] flex flex-wrap gap-2">
+        <UButton v-if="picked.flown" size="xl" color="primary" :to="`/replay/${picked.race.id}`">
+          Watch the replay
+        </UButton>
+        <FixLapsButton :race="picked.race" @saved="refresh" />
+      </div>
       <ol class="sr-only" aria-label="Podium">
         <li v-for="place in picked.podium" :key="place.pilot.id">
           {{ place.position }}: {{ place.pilot.name }}, {{ place.time }}, {{ place.detail }}
@@ -222,9 +225,12 @@ const plainRows = computed(() => (picked.value?.view.pilots ?? []).map(pilot => 
             <LapBars :laps="laps" :color="pilot.color" :ink="pilot.ink" />
           </li>
         </ul>
-        <UButton v-if="picked.flown" size="xl" :to="`/replay/${picked.race.id}`">
-          Watch the replay
-        </UButton>
+        <div class="flex flex-wrap gap-2">
+          <UButton v-if="picked.flown" size="xl" :to="`/replay/${picked.race.id}`">
+            Watch the replay
+          </UButton>
+          <FixLapsButton :race="picked.race" @saved="refresh" />
+        </div>
         <RacePicker :rounds="flown" :picked="picked.race.id" class="h-96" @pick="pick" @accept="pick" />
       </div>
     </template>

@@ -86,7 +86,7 @@ async function save(): Promise<void> {
           </tbody>
         </table>
       </div>
-      <div v-if="canControl && shown.pilots.length && round.round.stage" class="flex flex-wrap items-center gap-3">
+      <div v-if="canControl && shown.pilots.length" class="flex flex-wrap items-center gap-3">
         <UButton size="lg" color="neutral" variant="subtle" :disabled="busy || saved === now" @click="save">
           {{ saved === now ? 'Showing in FPVTrackside' : 'Show these in FPVTrackside too' }}
         </UButton>

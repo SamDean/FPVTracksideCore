@@ -5,7 +5,7 @@ import { neighbours, placePanel, type Slot } from '~/lib/arena-layout'
 import { type Card, POSES, type Show } from '~/lib/arena-show'
 import type { RoundMade } from '~/lib/api-types'
 import { raceToWatch } from '~/lib/meeting'
-import { pilotsIn, racers, type RoundTool } from '~/lib/rounds'
+import { isOver, pilotsIn, racers, type RoundTool } from '~/lib/rounds'
 
 const ROW = 6
 
@@ -135,7 +135,7 @@ useArena(() => arena.value ? { show: show.value } : null)
       <div class="beside-left">
         <h1>{{ picked.name }}</h1>
         <p class="text-toned">
-          {{ picked.roundName }}
+          {{ picked.roundName }}<b v-if="pickedRound && isOver(pickedRound, rounds)" class="text-white"> · {{ pickedRound.round.stage }} finished</b>
         </p>
         <p role="status" :class="picked.race.state === 'running' ? 'text-coral-400' : 'text-toned'">
           {{ raceState(picked) }}
@@ -203,7 +203,7 @@ useArena(() => arena.value ? { show: show.value } : null)
               {{ picked.name }}
             </h1>
             <p class="text-toned">
-              {{ picked.roundName }}
+              {{ picked.roundName }}<b v-if="pickedRound && isOver(pickedRound, rounds)" class="text-white"> · {{ pickedRound.round.stage }} finished</b>
             </p>
           </div>
           <p role="status" class="text-right text-xl" :class="picked.race.state === 'running' ? 'text-coral-400' : 'text-toned'">

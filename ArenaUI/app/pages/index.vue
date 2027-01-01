@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { formatClock } from '~/lib/race-state'
 
-const { connection, event, control, race, view, isAdmin } = useFeed()
+const { connection, event, control, race, view, isAdmin, racing } = useFeed()
 const { shown, boards, lostAt } = useLiveClock()
 const arenaFits = useArenaFits(() => view.value?.pilots.length ?? 0)
 
@@ -30,7 +30,7 @@ const next = computed(() => control.value?.state === 'ready' ? control.value.nex
 const limitMs = computed(() => race.value?.eventType === 'CasualPractice' || control.value?.state === 'finished' ? 0 : (event.value?.raceLengthSeconds ?? 0) * 1000)
 const timeLeft = (): string => `${formatClock(Math.ceil(Math.max(0, limitMs.value - (shown() ?? 0)) / 1000) * 1000).slice(0, -3)} remaining`
 
-const notice = computed((): { title: string, text?: string, link?: boolean } | null => {
+const notice = computed((): { title: string, text?: string, link?: boolean, alert?: boolean } | null => {
   if (connection.value === 'connecting') return { title: 'Connecting to FPVTrackside' }
   if (connection.value === 'offline') {
     return view.value && lostAt.value
@@ -39,6 +39,7 @@ const notice = computed((): { title: string, text?: string, link?: boolean } | n
   }
   if (!race.value) return { title: 'No race selected', text: 'Choose one on the Rounds page or in FPVTrackside.' }
   if (!race.value.pilots.length) return { title: 'No pilots in this race', text: 'Add them in FPVTrackside.' }
+  if (racing.value && control.value?.timerConnected === false) return { title: 'The timer isn\'t connected', text: 'Laps are being missed until it is.', link: isAdmin.value, alert: true }
   const failed = control.value?.state === 'ready' ? control.value.startProblem : null
   return failed ? { title: failed, text: 'The race didn\'t start.', link: isAdmin.value } : null
 })
@@ -53,13 +54,13 @@ const notice = computed((): { title: string, text?: string, link?: boolean } | n
     </AppHeader>
     <RaceStage :arena="arenaFits" :view="view" :title="race?.name ?? ''" :state="state" :waiting="waiting" :shown="shown" :boards="boards" :time-left="limitMs ? timeLeft : undefined" :moments="moments" :start="start" :card="card" :next="next">
       <template v-if="notice" #default>
-        <div role="status" class="bg-night-950/85 px-[1em] py-[0.35em]">
+        <div :role="notice.alert ? 'alert' : 'status'" class="px-[1em] py-[0.35em]" :class="notice.alert ? 'bg-coral-500 text-night-950' : 'bg-night-950/85'">
           <p class="text-[1.35em] font-semibold">
             {{ notice.title }}
           </p>
-          <p v-if="notice.text" class="text-toned">
+          <p v-if="notice.text" :class="{ 'text-toned': !notice.alert }">
             {{ notice.text }}
-            <NuxtLink v-if="notice.link" to="/settings/timers" class="text-white underline underline-offset-4">
+            <NuxtLink v-if="notice.link" to="/settings/timers" :class="notice.alert ? 'font-semibold' : 'text-white'" class="underline underline-offset-4">
               Check the timer
             </NuxtLink>
           </p>

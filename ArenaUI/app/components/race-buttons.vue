@@ -55,6 +55,7 @@ async function resetRace(): Promise<void> {
     <UButton v-if="state === 'starting' || state === 'running'" size="xl" :disabled="busy" @click="run(stop)">
       {{ state === 'starting' ? 'Cancel start' : 'Stop race' }}
     </UButton>
+    <FixLapsButton :race="state === 'running' ? race : null" />
     <template v-if="settled">
       <UButton v-if="control?.nextRace" size="xl" :color="state === 'ready' ? 'neutral' : 'primary'" :variant="state === 'ready' ? 'subtle' : 'solid'" :disabled="busy" @click="run(next)">
         Next race
