@@ -1834,6 +1834,8 @@ namespace RaceLib
         public void DeleteRaces()
         {
             Logger.RaceLog.LogCall(this);
+            SetRace(null);
+
             lock (races)
             {
                 using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))

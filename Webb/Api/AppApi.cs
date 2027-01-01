@@ -103,6 +103,8 @@ namespace Webb.Api
                     throw ApiException.NotFound("command '" + name + "'");
                 if (cmd.RaceControl)
                     RequireRaceControl(r);
+                if (cmd.Name.StartsWith("delete-all-") && RaceManager.RaceRunning)
+                    throw ApiException.Conflict("a race is running");
                 cmd.Run();
                 Log("command " + cmd.Name);
                 return AppState();
@@ -656,7 +658,7 @@ namespace Webb.Api
 
         private object Export(ApiRequest r)
         {
-            int decimals = 2;
+            int decimals = app?.ExportDecimalPlaces ?? 2;
             string d = r.Query["decimals"];
             if (!string.IsNullOrEmpty(d) && (!int.TryParse(d, out decimals) || decimals < 0 || decimals > 6))
                 throw ApiException.BadRequest("'decimals' must be 0 to 6");
@@ -666,7 +668,10 @@ namespace Webb.Api
             {
                 case "pbs": table = eventManager.LapRecordManager.ExportPBs(decimals); break;
                 case "raw-laps": table = RaceManager.GetRawLaps(decimals); break;
-                case "race-results": table = RaceManager.GetRaceResultsText(Units.Metric, decimals); break;
+                case "race-results":
+                    string[] headings = eventManager.ExportColumns.Where(c => c.Enabled).Select(c => c.ToString()).ToArray();
+                    table = RaceManager.GetRaceResultsText(app?.Units ?? Units.Metric, decimals).Prepend(headings).ToArray();
+                    break;
                 default: throw ApiException.NotFound("export '" + r.Param("table") + "' (use pbs, raw-laps or race-results)");
             }
 

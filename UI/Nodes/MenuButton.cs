@@ -738,6 +738,12 @@ namespace UI.Nodes
 
         public void DeleteAllRaceData()
         {
+            if (eventManager.RaceManager.RaceRunning)
+            {
+                GetLayer<PopupLayer>().PopupMessage("Stop the race first.");
+                return;
+            }
+
             eventManager.RaceManager.DeleteRaces();
             eventManager.RoundManager.DeleteRounds();
             eventManager.LapRecordManager.Clear();

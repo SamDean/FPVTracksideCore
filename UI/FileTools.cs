@@ -74,7 +74,11 @@ namespace UI
                     OpenSheet openSheet = new OpenSheet();
                     openSheet.Open(new FileInfo(filename), "Sheet1");
                     openSheet.SetValues(table);
-                    openSheet.Save();
+                    if (!openSheet.Save())
+                    {
+                        popupLayer.PopupMessage("Couldn't save it. Is the file open in another program?");
+                        return false;
+                    }
                     return true;
                 }
             }

@@ -154,6 +154,9 @@ namespace UI
             }
         }
 
+        public Units Units { get { return ApplicationProfileSettings.Instance.Units; } }
+        public int ExportDecimalPlaces { get { return ApplicationProfileSettings.Instance.ExportDecimalPlaces; } }
+
         public void SetView(AppViewChange change)
         {
             SystemStatusNode status = layer.systemStatusNode;

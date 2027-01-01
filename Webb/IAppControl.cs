@@ -65,6 +65,10 @@ namespace Webb
         // allCameras includes those no channel uses, for setting them up.
         AppLiveVideo WatchVideo(bool allCameras);
 
+        // As chosen in the settings, for tables to take away.
+        Units Units { get; }
+        int ExportDecimalPlaces { get; }
+
         // OBS remote control. ObsAvailable is false when it's switched off.
         bool ObsEnabled { get; }
         bool ObsConnected { get; }
