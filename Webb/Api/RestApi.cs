@@ -2,6 +2,7 @@ using RaceLib;
 using Sound;
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -1268,7 +1269,17 @@ namespace Webb.Api
                 VelocidroneUid = p.VelocidroneUID,
                 ExternalId = p.ExternalID,
                 Channel = ToDto(eventManager.GetChannel(p)),
+                Photo = PhotoOf(p),
             };
+        }
+
+        private static PilotPhotoDto PhotoOf(Pilot p)
+        {
+            FileInfo file = PilotPhotos.Find(p);
+            if (file == null)
+                return null;
+            bool video = PilotPhotos.IsVideo(file);
+            return new PilotPhotoDto { Url = PilotPhotos.Url(p, file), Video = video, Flipped = video && p.VideoFlipped, Mirrored = video && p.VideoMirrored };
         }
 
         private RoundDto ToDto(Round round)

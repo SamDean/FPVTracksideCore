@@ -294,6 +294,18 @@ namespace Webb
                 return seederPage;
             }
 
+            byte[] pilotPhoto;
+            if (PilotPhotos.TryHandle(context, requestPath, eventManager, out pilotPhoto))
+            {
+                return pilotPhoto;
+            }
+
+            byte[] arenaPage;
+            if (Arena.ArenaUi.TryHandle(context, requestPath, out arenaPage))
+            {
+                return arenaPage;
+            }
+
             if (requestPath.Length > 0)
             {
                 string action = requestPath[0];

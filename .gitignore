@@ -37,3 +37,6 @@ __pycache__/
 
 # Live video server, downloaded by the build
 ffmpegMediaPlatform/.mediamtx/
+
+# Arena web app: source in ArenaUI/, build output embedded from Webb/Arena/UI
+Webb/Arena/UI/

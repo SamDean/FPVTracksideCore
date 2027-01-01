@@ -1,0 +1,39 @@
+<Project>
+  <!-- The arena web app (/arena): ArenaUI's Nuxt build, written to Arena\UI by `npm run generate`
+       and embedded in Webb.dll. Not committed. Built like the Seeder page, with its pinned Node.js.
+       Pass -p:SkipArenaUI=true to build without it (serves a "not built" page). -->
+  <PropertyGroup>
+    <ArenaUIDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)..\ArenaUI'))</ArenaUIDir>
+    <ArenaUIOutDir>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)Arena\UI'))</ArenaUIOutDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Arena\UI\**" />
+    <None Remove="Arena\UI\**" />
+    <EmbeddedResource Remove="Arena\UI\**" />
+    <ArenaUISource Include="$(ArenaUIDir)app\**\*.*;$(ArenaUIDir)public\**\*.*;$(ArenaUIDir)nuxt.config.ts;$(ArenaUIDir)package.json;$(ArenaUIDir)package-lock.json" />
+  </ItemGroup>
+
+  <!-- The Seeder target that fetches Node.js is skipped with the Seeder page, so ask for it here. -->
+  <Target Name="ArenaUINode" Condition="'$(SkipArenaUI)' != 'true' And !Exists('$(SeederNodeExe)')">
+    <CallTarget Targets="SeederUINode" />
+    <Error Condition="!Exists('$(SeederNodeExe)')" Text="The arena page needs the Node.js that the Seeder page's build downloads. Build without -p:SkipSeederUI=true once, or pass -p:SkipArenaUI=true." />
+  </Target>
+
+  <Target Name="ArenaUINpmCi" Condition="'$(SkipArenaUI)' != 'true'"
+          Inputs="$(ArenaUIDir)package-lock.json" Outputs="$(ArenaUIDir)node_modules\.package-lock.json">
+    <Exec Command="$(SeederNpm) ci" WorkingDirectory="$(ArenaUIDir)" EnvironmentVariables="PATH=$(SeederNpmPath)" />
+  </Target>
+
+  <Target Name="ArenaUIGenerate" Condition="'$(SkipArenaUI)' != 'true'"
+          Inputs="@(ArenaUISource)" Outputs="$(ArenaUIOutDir)index.html">
+    <Exec Command="$(SeederNpm) run generate" WorkingDirectory="$(ArenaUIDir)" EnvironmentVariables="PATH=$(SeederNpmPath)" />
+  </Target>
+
+  <Target Name="BuildArenaUI" BeforeTargets="BeforeBuild" DependsOnTargets="ArenaUINode;ArenaUINpmCi;ArenaUIGenerate">
+    <Error Condition="'$(SkipArenaUI)' != 'true' And !Exists('$(ArenaUIOutDir)index.html')" Text="The arena web app wasn't generated: $(ArenaUIOutDir)index.html is missing. Check the npm output above, or pass -p:SkipArenaUI=true to build without it." />
+    <ItemGroup>
+      <_ArenaUIFile Include="Arena\UI\**\*.*" />
+      <EmbeddedResource Include="@(_ArenaUIFile)" LogicalName="Webb.ArenaUI/%(_ArenaUIFile.RecursiveDir)%(_ArenaUIFile.Filename)%(_ArenaUIFile.Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

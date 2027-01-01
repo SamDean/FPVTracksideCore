@@ -116,8 +116,18 @@ namespace Webb.Api
         [Doc("Practice pilot (not scored).")] public bool PracticePilot { get; set; }
         [Doc("Velocidrone user ID.")] public string VelocidroneUid { get; set; }
         [Doc("The pilot's default channel for this event.")] public ChannelDto Channel { get; set; }
+        [Doc("The pilot's picture or clip, or null. Changed in FPVTrackside or its `pilots` folder.")] public PilotPhotoDto Photo { get; set; }
         [Doc("Only in GET /pilots/database: whether the pilot is in the open event.")] public bool? InEvent { get; set; }
         [Doc("An external system's ID for the pilot (0 = none). Shared with FPVTrackside's MultiGP ID field and the bracket paste. Address the pilot as `ext:<id>`.")] public int ExternalId { get; set; }
+    }
+
+    [Doc("A pilot's profile picture or clip.")]
+    public class PilotPhotoDto
+    {
+        [Doc("Address on this server. Changes when the file does.")] public string Url { get; set; }
+        [Doc("True for an MP4 clip, false for a picture.")] public bool Video { get; set; }
+        [Doc("Show a clip upside down.")] public bool Flipped { get; set; }
+        [Doc("Show a clip flipped left to right.")] public bool Mirrored { get; set; }
     }
 
     [Doc("A round: a group of races of one type.")]

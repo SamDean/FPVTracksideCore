@@ -100,7 +100,7 @@ namespace Webb.Seeder
             return true;
         }
 
-        private static string ContentType(string ext)
+        internal static string ContentType(string ext)
         {
             switch (ext)
             {

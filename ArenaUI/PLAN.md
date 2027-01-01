@@ -27,6 +27,20 @@ Decisions made with Sam on 2027-01-01. Where this differs from older notes, this
 - **Leaderboard:** the day's training laps. Shows best real lap and adjusted lap, ranked by adjusted, with the adjusted gap to the pilot above and the pilot below.
 - The existing start-delay handicap for races is separate and does not change.
 
+## Rules for settings
+
+Sam: "make sure the flow between all the config pages is easy to follow.. it is presently hard to find options".
+
+- One settings area. No settings in separate windows, menus or nested dialogs.
+- Groups follow the order an event is set up: event, pilots and channels, timing, video, race rules, sound, screens and streaming, app. The list of groups is always visible.
+- Grouped by what people are trying to do, not by which old dialog an option came from.
+- Two levels at most: group, then section. Everyday options first, rare ones under Advanced in the same section.
+- One search over every option, including its old name. A result opens the option in place and highlights it. Every option has its own link.
+- Each option has a plain name and one sentence on what it does.
+- State is visible: what is connected, what needs attention, what was changed from the default, and what needs a restart.
+- Related options link to each other, such as a channel to its camera and its timer.
+- Done when someone who has never seen it finds ten common options without help, and a script proves every old option has a place.
+
 ## Always true
 
 - No track map and no positions between gates.

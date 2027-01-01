@@ -152,6 +152,7 @@ All paths are under `/api/v1`. **W** = changes data.
 | `GET /pilots/{pilot}` | | One pilot (ID or name) |
 | `PATCH /pilots/{pilot}` | W | Name, first/last name, Discord ID, aircraft, catch phrase, practice pilot, Velocidrone ID, default channel |
 | `DELETE /pilots/{pilot}` | W | Take a pilot off the event's list (their flown races are kept) |
+| `GET /pilot-photos/{pilotId}` (not under `/api/v1`) | | The picture or MP4 clip itself. Use the address in the pilot's `photo`, which is null when there is none |
 | `GET /pilots/{pilot}/races` | | Every race the pilot is in |
 
 ### Rounds
