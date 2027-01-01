@@ -110,6 +110,7 @@ const plainRows = computed(() => (picked.value?.view.pilots ?? []).map(pilot => 
         </UButton>
       </nav>
       <VideoChapters :races="inOrder" />
+      <DownloadResults v-if="story" :finished="!!inOrder.length" />
     </template>
 
     <div v-if="view !== 'best' && picked" class="beside-left" :class="{ 'above-table': view === 'laps' }">
