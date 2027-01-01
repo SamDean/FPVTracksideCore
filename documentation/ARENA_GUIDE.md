@@ -70,6 +70,7 @@ Someone who joined in training can be added to a race event later by name, with 
 Out of the box, only this PC can open the arena. To let others in, press **Share** and turn it on. Windows asks for permission the first time.
 
 - Anyone on the same network can then watch the video, times and results.
+- Is the Wi-Fi struggling? Each device takes about 2 Mbit/s for every camera. **Who can watch live video**, on the same page, limits that to people who are signed in or to this computer. Times and results stay open to everyone.
 - Running races and changing settings needs a sign-in. Add people under **Settings > App > Helpers**.
 - For a big screen, open the page you want on it. The training page remembers its ranking in the address, so you can bookmark it.
 

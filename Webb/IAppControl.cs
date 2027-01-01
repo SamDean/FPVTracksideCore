@@ -64,6 +64,7 @@ namespace Webb
         // Starts or keeps sending the event's cameras to browsers, and says where each channel's picture is.
         // allCameras includes those no channel uses, for setting them up.
         AppLiveVideo WatchVideo(bool allCameras);
+        VideoViewers VideoViewers { get; }
 
         // As chosen in the settings, for tables to take away.
         Units Units { get; }
@@ -133,6 +134,13 @@ namespace Webb
         public float Width { get; set; }
         public float Height { get; set; }
         public bool Mirrored { get; set; }
+    }
+
+    public enum VideoViewers
+    {
+        Everyone,
+        SignedIn,
+        ThisComputer
     }
 
     public class AppView

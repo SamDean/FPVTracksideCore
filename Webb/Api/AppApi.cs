@@ -90,9 +90,11 @@ namespace Webb.Api
                 bool allCameras = string.Equals(r.Query["cameras"], "all", StringComparison.OrdinalIgnoreCase);
                 if (allCameras)
                     ApiAuth.Require(r.Context, ApiRole.Admin);
+                else if (!MayWatch(r))
+                    return new LiveVideoDto { Channels = new List<ChannelVideoDto>() };
                 return LiveVideo(allCameras);
             },
-                "Starts the cameras streaming to browsers and keeps them going for 15 seconds, so ask again every few seconds while showing video. Connect to `http://<this machine>:<port>/<path>/whep` (WHEP, WebRTC). `port` is 0 while the video server starts. Several channels can share one path: each is the part of the picture given by `x`, `y`, `width` and `height`. `?cameras=all` adds every camera, used or not, for setting them up, and needs the Admin role.", query: new[] { "cameras" });
+                "Starts the cameras streaming to browsers and keeps them going for 15 seconds, so ask again every few seconds while showing video. Connect to `http://<this machine>:<port>/<path>/whep` (WHEP, WebRTC). `port` is 0 while the video server starts. Several channels can share one path: each is the part of the picture given by `x`, `y`, `width` and `height`. `?cameras=all` adds every camera, used or not, for setting them up, and needs the Admin role. Without channels when the `LiveVideoViewers` setting leaves this caller out.", query: new[] { "cameras" });
 
             Get("app/commands", ui, "Every command the window can run", typeof(AppCommandInfo), r => Commands().Select(c => new AppCommandInfo { Name = c.Name, Group = c.Group, Summary = c.Summary, RaceControl = c.RaceControl }).ToList(), array: true,
                 description: "Menu items, keyboard-shortcut actions, settings dialogs and new windows, by name. Run one with POST /app/commands/{name}.");
@@ -384,6 +386,17 @@ namespace Webb.Api
             if (!race.Ended || !App.HasReplay(race))
                 throw ApiException.Conflict("there is no recording of that race");
             App.ShowReplay(race);
+        }
+
+        // Spares a slow network. Times and results are still there for everyone.
+        private bool MayWatch(ApiRequest r)
+        {
+            switch (App.VideoViewers)
+            {
+                case VideoViewers.ThisComputer: return ApiAuth.IsTrustedLocal(r.Context);
+                case VideoViewers.SignedIn: return ApiAuth.IsTrustedLocal(r.Context) || r.Caller.Role > ApiRole.None;
+                default: return true;
+            }
         }
 
         private LiveVideoDto LiveVideo(bool allCameras)

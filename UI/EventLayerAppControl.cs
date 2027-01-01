@@ -63,6 +63,8 @@ namespace UI
             button.ButtonNode.Click(null);
         }
 
+        public VideoViewers VideoViewers { get { return ApplicationProfileSettings.Instance.LiveVideoViewers; } }
+
         public AppLiveVideo WatchVideo(bool allCameras)
         {
             AppLiveVideo video = new AppLiveVideo { Channels = new List<AppChannelVideo>() };

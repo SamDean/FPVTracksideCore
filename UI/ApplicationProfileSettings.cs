@@ -145,6 +145,10 @@ namespace UI
         [NeedsRestart]
         public bool OpenArena { get; set; }
 
+        [Category("Web")]
+        [DisplayName("Who can watch live video in the browser")]
+        public Webb.VideoViewers LiveVideoViewers { get; set; }
+
         // The arena works through the web server. Without HTTPServer, only this PC can connect to it.
         [Browsable(false)]
         // Taken offline from the menu, until FPVTrackside restarts.
