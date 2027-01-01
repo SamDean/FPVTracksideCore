@@ -3,11 +3,11 @@ export interface ExportTable { columns: (string | null)[], rows: (string | null)
 
 const NUMBER = /^[+-]?\d+(?:[.,]\d+)?$/
 
-/** Pilots can choose their own names, and a spreadsheet would run one that looks like a formula. The ' makes it text. */
+/** Pilots can choose their own names, and a spreadsheet would run one that looks like a formula. The ' makes it text. Some countries' Excel splits at semicolons, even inside quotes, so what follows one could be a formula too. */
 function cell(value: string | null): string {
-  const text = value ?? ''
-  const safe = /^[=+\-@\t\r]/.test(text) && !NUMBER.test(text) ? `'${text}` : text
-  return /[",\r\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
+  const text = (value ?? '').replace(/[;\t\r\n]+/g, ' ')
+  const safe = /^\s*[=+\-@]/.test(text) && !NUMBER.test(text) ? `'${text}` : text
+  return /[",]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
 /** The whole file. The results have an empty row for every channel nobody flew on, which is left out. Without the byte order mark Excel garbles names such as Żbik. */

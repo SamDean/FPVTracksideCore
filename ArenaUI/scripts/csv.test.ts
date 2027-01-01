@@ -9,15 +9,19 @@ test('the file starts with a byte order mark, and every line ends the Windows wa
   assert.deepEqual([...new TextEncoder().encode(csvOf({ columns: [], rows: [] })).slice(0, 3)], [0xEF, 0xBB, 0xBF])
 })
 
-test('commas, quotes and line breaks stay inside their cell', () => {
-  assert.equal(line('Smith, Jo', 'The "Ace"', 'a\nb', 'a\rb', 'plain; text'), '"Smith, Jo","The ""Ace""","a\nb","a\rb",plain; text')
+test('commas and quotes stay inside their cell, and other separators become spaces', () => {
+  assert.equal(line('Smith, Jo', 'The "Ace"', 'a\nb', 'a\rb', 'plain; text'), '"Smith, Jo","The ""Ace""",a b,a b,plain  text')
 })
 
 test('a name that looks like a formula is only text', () => {
-  assert.equal(line('=1+1', '+SUM(A1)', '-Ace-', '@me', '\tx', '-'), '\'=1+1,\'+SUM(A1),\'-Ace-,\'@me,\'\tx,\'-')
-  assert.equal(line('\r=1'), '"\'\r=1"')
+  assert.equal(line('=1+1', '+SUM(A1)', '-Ace-', '@me', '\tx', '-'), '\'=1+1,\'+SUM(A1),\'-Ace-,\'@me, x,\'-')
+  assert.equal(line('\r=1'), '\' =1')
   assert.equal(line('=HYPERLINK("http://x","y")'), '"\'=HYPERLINK(""http://x"",""y"")"')
-  assert.equal(line('-1+cmd', '-1.2.3', '-1\n'), '\'-1+cmd,\'-1.2.3,"\'-1\n"')
+  assert.equal(line('-1+cmd', '-1.2.3', '-1\n'), '\'-1+cmd,\'-1.2.3,\'-1 ')
+})
+
+test('a name can\'t start another cell where Excel splits at semicolons', () => {
+  assert.equal(line('x;=1+1', 'x;"=1+1"', 'x\n=1+1'), 'x =1+1,"x ""=1+1""",x =1+1')
 })
 
 test('real numbers stay numbers', () => {
