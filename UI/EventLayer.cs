@@ -328,10 +328,7 @@ namespace UI
                 }
             };
 
-            MenuButton.TimingChanged += () =>
-            {
-                systemStatusNode.SetupStatuses(EventManager.RaceManager.TimingSystemManager, videoManager, SoundManager, OBSRemoteControlManager, sceneManagerNode.SubtitleNode, eventWebServer, menu => MenuButton.AddServerMenuItems(menu));
-            };
+            MenuButton.TimingChanged += TimingSettingsSaved;
 
             MenuButton.VideoSettingsExited += (bool changed) =>
             {
@@ -494,6 +491,25 @@ namespace UI
             return new MenuButton(Profile, EventManager, videoManager, SoundManager, eventWebServer, TabbedMultiNode, KeyMapper, Theme.Current.Hover.XNA, Theme.Current.RightControls.Text.XNA);
         }
 
+        internal void TimingSettingsSaved()
+        {
+            systemStatusNode.SetupStatuses(EventManager.RaceManager.TimingSystemManager, videoManager, SoundManager, OBSRemoteControlManager, sceneManagerNode.SubtitleNode, eventWebServer, menu => MenuButton.AddServerMenuItems(menu));
+        }
+
+        internal void SaveEventSettings(SimpleEvent simpleEvent)
+        {
+            using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
+            {
+                ReflectionTools.Copy(simpleEvent, EventManager.Event);
+                db.Update(EventManager.Event);
+            }
+
+            topBar.UpdateDetails();
+            pilotList.RebuildList();
+            ControlButtons.UpdateControlButtons();
+            EventManager.LapRecordManager.UpdateAll();
+        }
+
         protected internal virtual void EventEditor()
         {
             EventEditor editor = new EventEditor(EventManager.Event);
@@ -510,16 +526,7 @@ namespace UI
                 if (simpleEvent == null)
                     return;
 
-                using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
-                {
-                    ReflectionTools.Copy(simpleEvent, EventManager.Event);
-                    db.Update(EventManager.Event);
-                }
-
-                topBar.UpdateDetails();
-                pilotList.RebuildList();
-                ControlButtons.UpdateControlButtons();
-                EventManager.LapRecordManager.UpdateAll();
+                SaveEventSettings(simpleEvent);
             };
         }
 

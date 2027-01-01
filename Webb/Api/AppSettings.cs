@@ -30,6 +30,11 @@ namespace Webb.Api
             return p.PropertyType == typeof(string) && (n.Contains("password") || n.Contains("secret") || n.EndsWith("token") || n.EndsWith("apikey"));
         }
 
+        private static bool IsReadOnly(PropertyInfo p)
+        {
+            return p.GetCustomAttribute<ReadOnlyAttribute>()?.IsReadOnly == true;
+        }
+
         private static string Camel(string s)
         {
             return char.ToLowerInvariant(s[0]) + s.Substring(1);
@@ -46,6 +51,7 @@ namespace Webb.Api
             {
                 Name = g.Name,
                 Summary = g.Summary,
+                LockedWhileRacing = g.LockedWhileRacing,
                 Fields = Editable(g.Type).Select(p =>
                 {
                     Type t = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
@@ -57,6 +63,7 @@ namespace Webb.Api
                         Type = t.IsEnum ? "enum" : t.IsArray ? "array" : t.Name.ToLowerInvariant(),
                         Values = t.IsEnum ? Enum.GetNames(t).ToList() : null,
                         NeedsRestart = NeedsRestart(g, p),
+                        ReadOnly = IsReadOnly(p),
                     };
                 }).ToList(),
             };
@@ -90,6 +97,8 @@ namespace Webb.Api
                 if (!props.TryGetValue(jp.Name, out p))
                     throw ApiException.BadRequest("'" + jp.Name + "' is not a field of " + g.Name + " (see GET /settings)");
                 if (IsSecret(p) && (string)jp.Value == MaskedSecret)
+                    continue;
+                if (IsReadOnly(p))
                     continue;
                 object v;
                 try

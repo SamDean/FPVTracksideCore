@@ -1,0 +1,105 @@
+using Newtonsoft.Json.Linq;
+using RaceLib;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Reflection;
+using System.Text;
+using System.Threading.Tasks;
+using Tools;
+using Webb;
+using Xunit;
+
+namespace UI.Tests
+{
+    [Collection("Event selector server")]
+    public class SettingsListTests : IDisposable
+    {
+        private readonly DirectoryInfo data = Directory.CreateTempSubdirectory("ft-test-");
+        private readonly DirectoryInfo previous = IOTools.WorkingDirectory;
+
+        public class Gate
+        {
+            public string Name { get; set; } = "Gate";
+            public int Number { get; set; }
+            public string Password { get; set; } = "";
+        }
+
+        // Only the settings lists of the window are asked for.
+        public class Window : DispatchProxy
+        {
+            public AppSettingsList[] Lists;
+            protected override object Invoke(MethodInfo method, object[] args)
+            {
+                return method.Name == "get_" + nameof(IAppControl.SettingsLists) ? Lists : throw new NotSupportedException(method.Name);
+            }
+        }
+
+        public SettingsListTests()
+        {
+            IOTools.WorkingDirectory = data;
+            Logger.Init(data.CreateSubdirectory("log"));
+            data.CreateSubdirectory("httpfiles");
+            DatabaseFactory.Init(new DB.DatabaseFactory(data, data.CreateSubdirectory("events")));
+        }
+
+        public void Dispose()
+        {
+            Logger.CleanUp();
+            IOTools.WorkingDirectory = previous;
+            data.Delete(true);
+        }
+
+        [Fact]
+        public async Task ListsKeepWhatWasNotSentAndRefuseStaleSaves()
+        {
+            List<object> saved = new List<object> { new Gate { Name = "Start", Number = 1, Password = "hunter2" }, new Gate { Name = "Split", Number = 2 } };
+            var window = DispatchProxy.Create<IAppControl, Window>();
+            AppSettingsList List(string name, bool canAdd) => new AppSettingsList
+            {
+                Name = name, CanAdd = canAdd, Types = new List<AppSettingsListType> { new AppSettingsListType { Type = typeof(Gate), Label = "A gate" } },
+                Load = () => saved.Cast<Gate>().Select(g => (object)new Gate { Name = g.Name, Number = g.Number, Password = g.Password }).ToList(), Save = items => saved = items,
+            };
+            ((Window)(object)window).Lists = new[] { List("gates", true), List("fixed", false) };
+
+            using var events = new EventManager(new Profile(data, "Test"));
+            using var server = new EventWebServer(events, null, null, new ToolColor[0], Path.Combine(data.FullName, "events"), null, window);
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            server.Url = "http://localhost:" + ((IPEndPoint)listener.LocalEndpoint).Port + "/";
+            listener.Stop();
+            Assert.True(server.Start());
+            for (int i = 0; !server.Listening && i < 50; i++)
+                await Task.Delay(100);
+
+            using var http = new HttpClient { BaseAddress = new Uri(server.Url + "api/v1/settings-lists/"), Timeout = TimeSpan.FromSeconds(10) };
+            async Task<(HttpStatusCode, JObject)> Put(string list, string revision, string items)
+            {
+                using var response = await http.PutAsync(list, new StringContent("{\"revision\":\"" + revision + "\",\"items\":" + items + "}", Encoding.UTF8, "application/json"));
+                return (response.StatusCode, JObject.Parse(await response.Content.ReadAsStringAsync()));
+            }
+
+            JObject before = JObject.Parse(await http.GetStringAsync("gates"));
+            string revision = (string)before["revision"];
+            Assert.Equal("********", (string)before["items"][0]["values"]["password"]);
+            Assert.Equal("A gate", (string)before["items"][0]["title"]);
+
+            // Swapped round, one value changed, one added. The password comes back masked and is kept.
+            var (status, _) = await Put("gates", revision, "[{\"key\":1,\"values\":{}},{\"key\":0,\"values\":{\"number\":7,\"password\":\"********\"}},{\"type\":\"gate\",\"values\":{\"name\":\"New\"}}]");
+            Assert.Equal(HttpStatusCode.OK, status);
+            Assert.Equal(new[] { "Split 2 ", "Start 7 hunter2", "New 0 " }, saved.Cast<Gate>().Select(g => g.Name + " " + g.Number + " " + g.Password));
+
+            Assert.Equal(HttpStatusCode.Conflict, (await Put("gates", revision, "[]")).Item1);
+            revision = (string)JObject.Parse(await http.GetStringAsync("gates"))["revision"];
+            Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"key\":0,\"values\":{}},{\"key\":0,\"values\":{}}]")).Item1);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"key\":9,\"values\":{}}]")).Item1);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Put("gates", revision, "[{\"type\":\"Other\",\"values\":{}}]")).Item1);
+            Assert.Equal(HttpStatusCode.BadRequest, (await Put("fixed", revision, "[{\"key\":0,\"values\":{}}]")).Item1);
+            Assert.Equal(3, saved.Count);
+        }
+    }
+}

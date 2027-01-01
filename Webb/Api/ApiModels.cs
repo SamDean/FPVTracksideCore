@@ -271,6 +271,15 @@ namespace Webb.Api
 
     // ───────────────────────── requests ─────────────────────────
 
+    [Doc("A new event.")]
+    public class EventCreateRequest
+    {
+        [Doc("Name.", Required = true, Example = "Winter Cup")] public string Name { get; set; }
+        [Doc("Default race type. Leave out for the usual one.", Example = "Race")] public string EventType { get; set; }
+        [Doc("Laps per race.")] public int? Laps { get; set; }
+        [Doc("Race length in seconds.")] public double? RaceLengthSeconds { get; set; }
+    }
+
     [Doc("Changes to the event. Leave out anything you aren't changing.")]
     public class EventPatchRequest
     {

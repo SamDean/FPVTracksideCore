@@ -304,6 +304,7 @@ Everything on the FPVTrackside screen. These need the FPVTrackside window (the s
 | `GET /app/commands` | | Every command by name: race buttons, tabs, scenes, view switches, sounds, OBS, settings dialogs, new windows, web pages, data actions |
 | `POST /app/commands/{name}` | W | Run one (e.g. `tab-lapcount`, `scene-raceresults`, `announce-race`, `open-timing-settings`, `window-replay`). Handy for a Stream Deck: one URL, no body |
 | `GET /app/events` | | The events FPVTrackside has |
+| `POST /app/events` | W | Make a new event (`name`, optional `eventType`, `laps`, `raceLengthSeconds`), ready to open |
 | `POST /app/events/{id}/open` | W | Switch to another event |
 | `POST /app/event-selector` · `/app/restart` | W | Back to event selection / reload the event |
 
@@ -341,11 +342,16 @@ FPVTrackside's OBS remote control (obs-websocket), set up in *OBS Remote Control
 ### Settings
 | | | |
 |---|---|---|
-| `GET /settings` | | Settings groups (`application`, `auto-runner`) and every field: type, allowed values, category, whether it needs a restart |
+| `GET /settings` | | Settings groups (`application`, `auto-runner`, `event`, `points`, `keyboard-shortcuts`) and every field: type, allowed values, category, whether it needs a restart |
 | `GET /settings/{group}` | | Current values. Secrets come back as `********` |
 | `PATCH /settings/{group}` | W | Change just the fields sent; saved as the dialog's OK does. `needsRestart` says whether `POST /app/restart` is needed |
 
-Timing, channel, points, sound, theme and video settings have their own editors: open them on screen with the `open-…` commands.
+| `GET /settings-lists` | | Settings that are lists: `timing`, `sounds`, `game-types`, `export-columns`, with the types an item can have and each type's fields |
+| `GET /settings-lists/{list}` | | The items, and a `revision` |
+| `PUT /settings-lists/{list}` | W | Save the whole list in order: `{"revision": "…", "items": [{"key": 0, "type": "RotorHazardSettings", "values": {…}}]}`. `key` says which saved item it is; leave it out for a new one. 409 when someone else saved meanwhile |
+| `POST /settings-lists/{list}/test` | W | Try an item without saving it, such as connecting to a timer |
+
+Theme and video settings have their own editors: open them on screen with the `open-…` commands.
 
 ### Export
 | | | |

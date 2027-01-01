@@ -4,11 +4,18 @@ using Composition.Nodes;
 using ExternalData;
 using ImageServer;
 using RaceLib;
+using RaceLib.Game;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
+using Timing;
+using Timing.Chorus;
+using Timing.ELRS;
+using Timing.ImmersionRC;
+using Timing.RotorHazard;
+using Timing.Velocidrone;
 using Tools;
 using UI.Nodes;
 using UI.Video;
@@ -398,6 +405,152 @@ namespace UI
                     },
                     NeedsRestart = NeedsRestart,
                 };
+                yield return new AppSettingsGroup
+                {
+                    Name = "event",
+                    Summary = "This event's name, rules, start and track layout (menu → Event Settings).",
+                    Type = typeof(SimpleEvent),
+                    Load = () => new SimpleEvent(layer.EventManager.Event),
+                    Save = o => SaveEvent((SimpleEvent)o),
+                    LockedWhileRacing = true,
+                };
+                yield return new AppSettingsGroup
+                {
+                    Name = "points",
+                    Summary = "Points for each position, and how rounds add up (menu → Points Settings).",
+                    Type = typeof(PointsSettings),
+                    Load = () => PointsSettings.Read(profile),
+                    Save = o =>
+                    {
+                        PointsSettings.Write(profile, (PointsSettings)o);
+                        layer.EventManager.ResultManager.PointsSettings = (PointsSettings)o;
+                    },
+                    LockedWhileRacing = true,
+                };
+                yield return new AppSettingsGroup
+                {
+                    Name = "keyboard-shortcuts",
+                    Summary = "Keys for the desktop window (menu → Keyboard Shortcuts).",
+                    Type = typeof(KeyboardShortcuts),
+                    Load = () => KeyboardShortcuts.Read(profile),
+                    Save = o => KeyboardShortcuts.Write(profile, (KeyboardShortcuts)o),
+                    NeedsRestart = p => true,
+                };
+            }
+        }
+
+        // The event dialog greys these out once an event's rules are locked.
+        private static bool IsLockedRule(PropertyInfo p)
+        {
+            return p.GetCustomAttribute<System.ComponentModel.CategoryAttribute>()?.Category == "Race Rules"
+                || new[] { "MultiGP", "IsGQ", "VisibleOnline", "SyncWithFPVTrackside" }.Any(p.Name.Contains);
+        }
+
+        private void SaveEvent(SimpleEvent changed)
+        {
+            SimpleEvent before = new SimpleEvent(layer.EventManager.Event);
+            if (before.RulesLocked && typeof(SimpleEvent).GetProperties().Where(p => p.CanRead && IsLockedRule(p)).Any(p => !Equals(p.GetValue(before), p.GetValue(changed))))
+                throw ApiException.Conflict("the event's rules are locked");
+            layer.SaveEventSettings(changed);
+        }
+
+        private static string TestTimer(object settings)
+        {
+            if (settings is DummySettings dummy)
+                return Random.Shared.NextDouble() * 100 >= dummy.TestConnectionFailureRatePercent ? null : "The simulated timer was set to fail";
+            using (ITimingSystem timer = TimingSystemManager.CreateTimingSystem((TimingSystemSettings)settings))
+            {
+                try
+                {
+                    return timer.Connect() ? null : "No answer. Check it's switched on, and that the address and port are right";
+                }
+                catch (Exception e)
+                {
+                    Logger.TimingLog.LogException(timer, e);
+                    return e.Message;
+                }
+                finally
+                {
+                    timer.Disconnect();
+                }
+            }
+        }
+
+        private static AppSettingsListType Timer<T>(string label) where T : TimingSystemSettings, new()
+        {
+            return new AppSettingsListType { Type = typeof(T), Label = label, CanTest = TimingSystemEditor.IsTestable(new T()) };
+        }
+
+        public IEnumerable<AppSettingsList> SettingsLists
+        {
+            get
+            {
+                Profile profile = layer.Profile;
+                EventManager eventManager = layer.EventManager;
+                yield return new AppSettingsList
+                {
+                    Name = "timing",
+                    Summary = "Timers and split gates (menu → Timing Settings).",
+                    CanAdd = true,
+                    LockedWhileRacing = true,
+                    Types = new List<AppSettingsListType>
+                    {
+                        Timer<RotorHazardSettings>("RotorHazard 4.0+"),
+                        Timer<LapRFSettingsEthernet>("LapRF 8-way"),
+                        Timer<LapRFSettingsUSB>("LapRF Puck"),
+                        Timer<ChorusSettings>("Chorus32"),
+                        Timer<VelocidroneSettings>("Velocidrone"),
+                        Timer<ELRSSettings>("ELRS Backpack (race control)"),
+                        Timer<Timing.Aruco.ArucoTimingSettings>("ArUco (video marker)"),
+                        Timer<DummySettings>("Simulated timer"),
+                    },
+                    Load = () => TimingSystemSettings.Read(profile).ToList<object>(),
+                    Save = items =>
+                    {
+                        TimingSystemManager manager = eventManager.RaceManager.TimingSystemManager;
+                        manager.TimingSystemsSettings = items.Cast<TimingSystemSettings>().ToArray();
+                        TimingSystemSettings.Write(profile, manager.TimingSystemsSettings);
+                        manager.InitialiseTimingSystems(profile);
+                        layer.TimingSettingsSaved();
+                    },
+                    Test = TestTimer,
+                };
+                if (layer.SoundManager != null)
+                {
+                    yield return new AppSettingsList
+                    {
+                        Name = "sounds",
+                        Summary = "What each announcement says and plays (menu → Sound Editor).",
+                        Types = new List<AppSettingsListType> { new AppSettingsListType { Type = typeof(Sound.Sound), Label = "Sound" } },
+                        Title = o => ((Sound.Sound)o).Key.ToString().CamelCaseToHuman(),
+                        Load = () => layer.SoundManager.Sounds.OrderBy(s => s.Category).ThenBy(s => s.Key).ToList<object>(),
+                        Save = items => layer.SoundManager.WriteSettings(),
+                    };
+                }
+                yield return new AppSettingsList
+                {
+                    Name = "game-types",
+                    Summary = "Rules for team games (menu → Game Settings).",
+                    CanAdd = true,
+                    NeedsRestart = true,
+                    Types = new List<AppSettingsListType> { new AppSettingsListType { Type = typeof(GameType), Label = "Game type" } },
+                    Title = o => o.ToString(),
+                    Load = () => GameType.Read(profile).ToList<object>(),
+                    Save = items => GameType.Write(profile, items.Cast<GameType>().ToArray()),
+                };
+                yield return new AppSettingsList
+                {
+                    Name = "export-columns",
+                    Summary = "Columns in exported results, in order (menu → Export Column Settings).",
+                    Types = new List<AppSettingsListType> { new AppSettingsListType { Type = typeof(ExportColumn), Label = "Column" } },
+                    Title = o => o.ToString().CamelCaseToHuman(),
+                    Load = () => ExportColumn.Read(profile).ToList<object>(),
+                    Save = items =>
+                    {
+                        eventManager.ExportColumns = items.Cast<ExportColumn>().ToArray();
+                        ExportColumn.Write(profile, eventManager.ExportColumns);
+                    },
+                };
             }
         }
 
@@ -462,6 +615,11 @@ namespace UI
         }
 
         // ───────────────────────── leaving the event ─────────────────────────
+
+        public void AddEvent(Event newEvent)
+        {
+            EventStore.Add(newEvent, layer.Profile);
+        }
 
         public void OpenEvent(Guid eventId)
         {

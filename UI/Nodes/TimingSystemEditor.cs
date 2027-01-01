@@ -128,7 +128,7 @@ namespace UI.Nodes
         // one) are offered here. USB/serial and camera-based systems (ELRS, Aruco, LapRF Puck) are
         // excluded since triggering them from a settings-screen click could grab onto hardware
         // that's already in use elsewhere.
-        private static bool IsTestable(TimingSystemSettings settings)
+        internal static bool IsTestable(TimingSystemSettings settings)
         {
             return settings is RotorHazardSettings
                 || settings is LapRFSettingsEthernet

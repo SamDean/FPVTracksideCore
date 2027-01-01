@@ -107,6 +107,24 @@ namespace Webb.Api
 
             // Events
             Get("app/events", ui, "List the events FPVTrackside has", typeof(EventListItemDto), r => Events(), array: true);
+            Write("POST", "app/events", ui, "Make a new event", typeof(EventCreateRequest), typeof(EventListItemDto), r =>
+            {
+                EventCreateRequest body = r.BodyAs<EventCreateRequest>();
+                string name = Required(body.Name?.Trim(), "name");
+                if (body.Laps.HasValue && (body.Laps < 0 || body.Laps > 1000))
+                    throw ApiException.BadRequest("laps must be 0-1000");
+                if (body.RaceLengthSeconds.HasValue && (body.RaceLengthSeconds < 0 || body.RaceLengthSeconds > 86400))
+                    throw ApiException.BadRequest("raceLengthSeconds must be 0-86400");
+
+                Event made = new Event { Name = name };
+                made.EventType = body.EventType != null ? ParseEventType(body.EventType, made.EventType) : made.EventType;
+                made.Laps = body.Laps ?? made.Laps;
+                if (body.RaceLengthSeconds.HasValue)
+                    made.RaceLength = TimeSpan.FromSeconds(body.RaceLengthSeconds.Value);
+                (eventOpener ?? App).AddEvent(made);
+                r.Status = 201;
+                return Events().First(e => e.Id == made.ID);
+            }, "Starts with the channels last saved as the default. Open it with POST /app/events/{eventId}/open. Also works on the event selection screen.", role: ApiRole.Admin);
             Write("POST", "app/events/{eventId}/open", ui, "Open another event", null, typeof(OkDto), r =>
             {
                 Guid id = r.GuidParam("eventId");
@@ -237,7 +255,9 @@ namespace Webb.Api
                 "Field names and types are in GET /settings. Secrets (passwords, keys, tokens) come back as `********`.");
             Write("PATCH", "settings/{group}", "Settings", "Change settings", null, typeof(AppSettingsResult), r =>
             {
-                AppSettingsResult result = AppSettings.Set(SettingsGroup(r.Param("group")), r.BodyAs<JObject>());
+                AppSettingsGroup group = SettingsGroup(r.Param("group"));
+                RefuseWhileRacing(group.LockedWhileRacing);
+                AppSettingsResult result = AppSettings.Set(group, r.BodyAs<JObject>());
                 Log("settings " + r.Param("group") + " " + string.Join(",", result.Changed ?? new List<string>()));
                 return result;
             }, "Body: a JSON object with just the fields to change. Saved straight away, as the settings dialog's OK does. `needsRestart` says whether a changed field only takes effect after POST /app/restart.");

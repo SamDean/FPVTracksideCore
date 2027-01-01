@@ -53,6 +53,7 @@ namespace UI.Tests
         {
             public readonly TaskCompletionSource<Guid> Opened = new TaskCompletionSource<Guid>();
             public void OpenEvent(Guid eventId) { Opened.TrySetResult(eventId); }
+            public void AddEvent(Event newEvent) { using var db = DatabaseFactory.Open(Guid.Empty); db.Insert(newEvent); }
         }
 
         private static int FreePort()

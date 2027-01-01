@@ -12,6 +12,9 @@ namespace Webb
     {
         // Disposes the web server, so the API calls it after the response has gone.
         void OpenEvent(Guid eventId);
+
+        // Saves a new event, ready to open. Fills in the default channels when it has none.
+        void AddEvent(Event newEvent);
     }
 
     // What the REST API needs from the FPVTrackside window: the things only the
@@ -79,6 +82,9 @@ namespace Webb
 
         IEnumerable<AppSettingsGroup> SettingsGroups { get; }
 
+        // Settings that are lists of things: timers, sounds…
+        IEnumerable<AppSettingsList> SettingsLists { get; }
+
         // Commands only the window can run: dialogs, new windows, web pages
         // and data. The API adds race, tab, scene, view and sound commands.
         IEnumerable<AppCommand> Commands { get; }
@@ -125,6 +131,35 @@ namespace Webb
         public Func<object> Load { get; set; }
         public Action<object> Save { get; set; }
         public Func<PropertyInfo, bool> NeedsRestart { get; set; }
+        public bool LockedWhileRacing { get; set; }
+    }
+
+    public class AppSettingsList
+    {
+        public string Name { get; set; }
+        public string Summary { get; set; }
+
+        // False for a fixed set, like the sounds: items can be changed but not added or removed.
+        public bool CanAdd { get; set; }
+        public bool NeedsRestart { get; set; }
+        public bool LockedWhileRacing { get; set; }
+        public List<AppSettingsListType> Types { get; set; }
+        public Func<List<object>> Load { get; set; }
+        public Action<List<object>> Save { get; set; }
+
+        // Null to use the type's label.
+        public Func<object, string> Title { get; set; }
+
+        // Tries an item out without saving it, such as connecting to a timer. Null when there's nothing to try.
+        // Runs off the UI thread. Returns null when it worked, otherwise what went wrong.
+        public Func<object, string> Test { get; set; }
+    }
+
+    public class AppSettingsListType
+    {
+        public string Label { get; set; }
+        public Type Type { get; set; }
+        public bool CanTest { get; set; }
     }
 
     public class AppCommand
@@ -237,7 +272,49 @@ namespace Webb
     {
         public string Name { get; set; }
         public string Summary { get; set; }
+        public bool LockedWhileRacing { get; set; }
         public List<AppSettingField> Fields { get; set; }
+    }
+
+    public class AppSettingsListInfo
+    {
+        public string Name { get; set; }
+        public string Summary { get; set; }
+        public bool CanAdd { get; set; }
+        public bool NeedsRestart { get; set; }
+        public bool LockedWhileRacing { get; set; }
+        public List<AppSettingsListTypeInfo> Types { get; set; }
+    }
+
+    public class AppSettingsListTypeInfo
+    {
+        public string Name { get; set; }
+        public string Label { get; set; }
+        public bool CanTest { get; set; }
+        public List<AppSettingField> Fields { get; set; }
+
+        // The values a new one starts with.
+        public object Defaults { get; set; }
+    }
+
+    public class AppSettingsListItems
+    {
+        public string Revision { get; set; }
+        public List<AppSettingsListItem> Items { get; set; }
+    }
+
+    public class AppSettingsListItem
+    {
+        public int? Key { get; set; }
+        public string Type { get; set; }
+        public string Title { get; set; }
+        public Newtonsoft.Json.Linq.JObject Values { get; set; }
+    }
+
+    public class AppSettingsTestResult
+    {
+        public bool Ok { get; set; }
+        public string Problem { get; set; }
     }
 
     public class AppSettingField
@@ -248,6 +325,7 @@ namespace Webb
         public string Type { get; set; }
         public List<string> Values { get; set; }
         public bool NeedsRestart { get; set; }
+        public bool ReadOnly { get; set; }
     }
 
     public class AppSettingsResult

@@ -71,6 +71,11 @@ namespace UI
             }
         }
 
+        public void AddEvent(Event newEvent)
+        {
+            Editor.AddEvent(newEvent);
+        }
+
         public void OpenEvent(Guid eventId)
         {
             // The API calls this a moment after answering; the screen may have gone by then.

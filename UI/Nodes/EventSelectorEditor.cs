@@ -450,6 +450,13 @@ namespace UI.Nodes
             return eve;
         }
 
+        // For the API: the event is ready to open once it's in this list.
+        public void AddEvent(Event eve)
+        {
+            EventStore.Add(eve, Profile);
+            AddNew(new SimpleEvent(eve));
+        }
+
         // Selects an event and presses Open.
         public void Open(Guid eventId)
         {
