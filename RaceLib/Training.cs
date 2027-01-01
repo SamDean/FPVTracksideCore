@@ -60,6 +60,26 @@ namespace RaceLib
         }
     }
 
+    // TrainingOptions.json in the working directory.
+    public class TrainingOptions
+    {
+        public const string FileName = "TrainingOptions.json";
+
+        // Pilots put themselves on a free channel without signing in.
+        public bool SelfRegister { get; set; }
+
+        public static TrainingOptions Read()
+        {
+            string path = IOTools.ResolveFromWorkingDirectory(FileName);
+            return (File.Exists(path) ? JsonConvert.DeserializeObject<TrainingOptions>(File.ReadAllText(path)) : null) ?? new TrainingOptions();
+        }
+
+        public void Write()
+        {
+            File.WriteAllText(IOTools.ResolveFromWorkingDirectory(FileName), JsonConvert.SerializeObject(this));
+        }
+    }
+
     public enum TrainingRankBy
     {
         BestLap,

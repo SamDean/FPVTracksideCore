@@ -156,6 +156,13 @@ namespace RaceLib
             nextTry = DateTime.MinValue;
         }
 
+        // The pilot on a channel, or on one too close to it to fly at the same time.
+        public Pilot On(Channel channel)
+        {
+            Race race = Races.CurrentRace;
+            return race == null || race.Ended ? null : race.PilotChannelsSafe.FirstOrDefault(pc => pc.Pilot != null && pc.Channel.InterferesWith(channel))?.Pilot;
+        }
+
         // Who flies on a channel from now on. Laps stay with whoever flew them. Null frees the channel.
         public void Seat(Channel channel, Pilot pilot)
         {

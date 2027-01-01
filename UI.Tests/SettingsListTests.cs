@@ -135,6 +135,14 @@ namespace UI.Tests
                 }
             }
 
+            // Training follows the same rules as racing: this server has no race control, and opening events is for admins.
+            foreach (string path in new[] { "pause", "resume" })
+                using (var refused = await http.PostAsync("../training/" + path, null))
+                    Assert.Contains("race_control_disabled", await refused.Content.ReadAsStringAsync());
+            using (var refused = await http.PutAsync("../training/channels/R1", new StringContent("{}", Encoding.UTF8, "application/json")))
+                Assert.Contains("race_control_disabled", await refused.Content.ReadAsStringAsync());
+            Assert.Equal(Webb.Api.ApiRole.Admin, server.RestApi.Router.Routes.Single(r => r.Template == "training/open").Role);
+
             // A refused save leaves what was offered as it was.
             string from = (string)JArray.Parse(await http.GetStringAsync("found/available"))[0]["from"];
             revision = (string)JObject.Parse(await http.GetStringAsync("found"))["revision"];

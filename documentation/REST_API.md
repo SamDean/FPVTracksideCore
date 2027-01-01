@@ -286,9 +286,10 @@ Until it is shared, only the FPVTrackside machine can connect.
 | | | |
 |---|---|---|
 | `GET /training` | | The day's training leaderboard, who is flying on which channel, and whether it is timing. `?rankBy=` `BestLap`, `BestLaps` (the fastest `?laps=3` in a row), `MostLaps` or `MostPacks`. Times are also given divided by the pilot's handicap scale and ranked by that. `?date=2026-10-11`, or the latest day with training laps |
-| `POST /training/open` | W | Go to training, which needs no event or race set up. Brings the open event's pilots along. Timing starts by itself. Go back by opening an event |
+| `POST /training/open` | W | Go to training, which needs no event or race set up. Brings the open event's pilots along. Timing starts by itself. Go back by opening an event. Both need an Admin |
 | `POST /training/pause`, `/training/resume` | W | Stop timing, and start again |
-| `PUT /training/channels/{channel}` | W | Who is flying on a channel (`pilot`, or null to free it), at any time. Laps stay with whoever flew them |
+| `PUT /training/channels/{channel}` | W | Who is flying on a channel (`pilot`, or null to free it), at any time. Laps stay with whoever flew them. With `selfRegister` on, anyone at the venue may take a free channel or leave one |
+| `PATCH /training` | W | `selfRegister`: let pilots put themselves on a channel without signing in. Off until turned on |
 | `PATCH /training/pilots/{pilot}` | | Set a pilot's `scale` (0.5 to 3) or `packTimeSeconds` (10 to 3600). Open to anyone at the venue, so pilots can set their own. Kept between events in `Training.json` |
 
 A pack is counted with a pilot's first lap of the day, and again whenever the gap between two of their laps is longer than their pack time. Only rounds of type `Training` count.

@@ -27,30 +27,67 @@ namespace Webb.Api
                 IEventOpener window = eventOpener ?? App;
                 LeaveEvent(() => window.OpenEvent(TrainingSession.EventId));
                 return new OkDto { Ok = true };
-            }, "Opens training in place of the event, bringing its pilots along. Timing starts by itself and goes on until paused. As with POST /app/events/{eventId}/open, poll GET /api/v1 until `eventId` changes. Go back by opening an event.");
+            }, "Opens training in place of the event, bringing its pilots along. Timing starts by itself and goes on until paused. As with POST /app/events/{eventId}/open, poll GET /api/v1 until `eventId` changes. Go back by opening an event.", role: ApiRole.Admin);
             Write("POST", "training/pause", tag, "Stop timing", null, typeof(TrainingDto), r =>
             {
-                InTraining().Pause();
+                InTraining(r).Pause();
                 return Training(r);
             });
             Write("POST", "training/resume", tag, "Time again", null, typeof(TrainingDto), r =>
             {
-                InTraining().Resume();
+                InTraining(r).Resume();
                 return Training(r);
             });
             Write("PUT", "training/channels/{channel}", tag, "Say who is flying on a channel", typeof(TrainingSeatRequest), typeof(TrainingDto), r =>
             {
-                TrainingSession session = InTraining();
+                bool self = MayOnlySeatThemselves(r);
+                TrainingSession session = self ? OpenTraining() : InTraining(r);
                 Channel channel = ChannelRef(r.Param("channel"));
                 string who = r.BodyAs<TrainingSeatRequest>().Pilot;
-                session.Seat(channel, string.IsNullOrEmpty(who) ? null : PilotRef(who));
+                Pilot pilot = string.IsNullOrEmpty(who) ? null : PilotRef(who);
+                Pilot there = session.On(channel);
+                if (self && pilot != null && there != null && there != pilot)
+                    throw ApiException.Conflict(there.Name + " is on that channel; they have to leave it first");
+                session.Seat(channel, pilot);
+                if (self)
+                    Log("training channel " + channel.ToStringShort() + ": " + (pilot?.Name ?? "free") + ", without signing in, from " + ApiAuth.RemoteAddress(r.Context));
                 return Training(r);
-            }, "Any time, also while others fly. Takes the pilot off the channel they were on, and whoever was on this one. Laps stay with whoever flew them.");
+            }, "Any time, also while others fly. Takes the pilot off the channel they were on, and whoever was on this one. Laps stay with whoever flew them. Needs the Operator role, unless `selfRegister` is on: then anyone at the venue may take a free channel or leave one.", role: ApiRole.None);
+            Write("PATCH", "training", tag, "Let pilots put themselves on a channel, or not", typeof(TrainingOptionsRequest), typeof(TrainingDto), r =>
+            {
+                RequireRaceControl(r);
+                TrainingOptionsRequest body = r.BodyAs<TrainingOptionsRequest>();
+                if (!body.SelfRegister.HasValue)
+                    throw ApiException.BadRequest("'selfRegister' is required");
+                new TrainingOptions { SelfRegister = body.SelfRegister.Value }.Write();
+                Log("training self-registration " + (body.SelfRegister.Value ? "on" : "off"));
+                return Training(r);
+            });
             Write("PATCH", "training/pilots/{pilotId}", tag, "Set a pilot's handicap scale or pack time", typeof(TrainingPilotRequest), typeof(TrainingPilotDto), PatchTrainingPilot,
                 "Open to anyone at the venue, so pilots can set their own. Kept between events.", role: ApiRole.None);
         }
 
-        private TrainingSession InTraining()
+        // For changing it, which is race control like any other.
+        private TrainingSession InTraining(ApiRequest r)
+        {
+            RequireRaceControl(r);
+            return OpenTraining();
+        }
+
+        // True for someone who isn't signed in, or can't run races, while the organiser lets pilots
+        // register themselves. Throws for them when that is off.
+        private bool MayOnlySeatThemselves(ApiRequest r)
+        {
+            if (r.Caller.Role >= ApiRole.Operator && MayControlRaces(r))
+                return false;
+            if (TrainingOptions.Read().SelfRegister && ApiAuth.IsFromOwnPage(r.Context.Request))
+                return true;
+            ApiAuth.Require(r.Context, ApiRole.Operator);
+            RequireRaceControl(r);
+            return false;
+        }
+
+        private TrainingSession OpenTraining()
         {
             return eventManager.Training.Active ? eventManager.Training : throw ApiException.Conflict("training isn't open; open it with POST /training/open");
         }
@@ -98,6 +135,7 @@ namespace Webb.Api
                 Active = session.Active,
                 State = !session.Active ? "closed" : session.Paused ? "paused" : session.Timing ? "timing" : "waiting",
                 Problem = session.Problem,
+                SelfRegister = TrainingOptions.Read().SelfRegister,
                 RankBy = ranking.RankBy.ToString(),
                 RankLaps = ranking.Laps,
                 Channels = (flying?.PilotChannelsSafe ?? new PilotChannel[0]).Where(pc => pc.Pilot != null).Select(pc => new TrainingSeatDto { ChannelId = pc.Channel.ID, PilotId = pc.Pilot.ID }).ToList(),
@@ -156,6 +194,7 @@ namespace Webb.Api
         [Doc("Training is open, rather than a race event.")] public bool Active { get; set; }
         [Doc("What it is doing.", Values = new[] { "closed", "waiting", "timing", "paused" })] public string State { get; set; }
         [Doc("Why it is still waiting. Null otherwise.")] public string Problem { get; set; }
+        [Doc("Pilots may take a free channel, or leave one, without signing in.")] public bool SelfRegister { get; set; }
         [Doc("What this is ranked by.", Values = new[] { "BestLap", "BestLaps", "MostLaps", "MostPacks" })] public string RankBy { get; set; }
         [Doc("How many laps in a row BestLaps counts.")] public int RankLaps { get; set; }
         [Doc("Who is flying on which channel now.")] public List<TrainingSeatDto> Channels { get; set; }
@@ -188,6 +227,12 @@ namespace Webb.Api
     {
         [Doc("Channel ID.")] public Guid ChannelId { get; set; }
         [Doc("Pilot ID.")] public Guid PilotId { get; set; }
+    }
+
+    [Doc("The organiser's choices for training.")]
+    public class TrainingOptionsRequest
+    {
+        [Doc("Let pilots take a free channel, or leave one, without signing in.", Required = true)] public bool? SelfRegister { get; set; }
     }
 
     [Doc("Who flies on a channel from now on.")]
