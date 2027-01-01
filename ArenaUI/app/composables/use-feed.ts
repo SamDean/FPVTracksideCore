@@ -335,7 +335,11 @@ export function useFeed(): Feed {
       await command('race-control/resume')
     },
     endInterrupted: () => command('race-control/end-interrupted'),
-    next: () => command('race-control/next'),
+    next: () => {
+      // By name, so two people pressing it at once don't skip a race.
+      const next = control.value?.nextRace
+      return next ? command('race-control/current', { raceId: next.id }, 'PUT') : command('race-control/next')
+    },
     previous: () => command('race-control/previous'),
     select: (raceId: string) => command('race-control/current', { raceId }, 'PUT'),
     reset: (raceId: string) => command(`races/${encodeURIComponent(raceId)}/reset`),
