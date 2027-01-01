@@ -141,6 +141,18 @@ namespace UI
         public bool AutoSync { get; set; }
 
         [Category("Web")]
+        [DisplayName("Open the arena when FPVTrackside starts")]
+        [NeedsRestart]
+        public bool OpenArena { get; set; }
+
+        // The arena works through the web server, and runs races through it.
+        [Browsable(false)]
+        public bool NeedsWebServer { get { return HTTPServer || OpenArena; } }
+
+        [Browsable(false)]
+        public bool AllowsWebRaceControl { get { return HTTPServerRaceControl || OpenArena; } }
+
+        [Category("Web")]
         [DisplayName("Auto start Web & API Server")]
         [NeedsRestart]
         public bool HTTPServer { get; set; }
@@ -472,6 +484,7 @@ namespace UI
 
             VideosToKeep = 50;
             HTTPServer = false;
+            OpenArena = true;
 
             EventStorageLocationRelative = @"events";
 

@@ -258,7 +258,8 @@ namespace UI
 
         public virtual void Startup()
         {
-            if (ApplicationProfileSettings.Instance.ShowWelcomeScreen && !hasEverShownEventSelector)
+            // It waits for a click in this window, and the arena has its own setup pages.
+            if (ApplicationProfileSettings.Instance.ShowWelcomeScreen && !ArenaWindow.Wanted && !hasEverShownEventSelector)
             {
                 ShowWelcomeSetup();
             }
@@ -310,7 +311,7 @@ namespace UI
             LayerStack.AddAbove<BackgroundLayer>(eventSelector);
             eventSelector.OnOK += EventSelected;
 
-            if (ApplicationProfileSettings.Instance.HTTPServer)
+            if (ApplicationProfileSettings.Instance.NeedsWebServer)
             {
                 eventSelector.StartWebServer(PlatformTools);
             }

@@ -299,7 +299,7 @@ namespace UI
             };
 
             IRaceControl raceControl = null;
-            if (ApplicationProfileSettings.Instance.HTTPServerRaceControl)
+            if (ApplicationProfileSettings.Instance.AllowsWebRaceControl)
             {
                 raceControl = this;
             }
@@ -671,9 +671,10 @@ namespace UI
         // Called once the event has loaded: until then there's no window for the API to work with.
         public void StartWebServer()
         {
-            if (ApplicationProfileSettings.Instance.HTTPServer && !eventWebServer.Running)
+            if (ApplicationProfileSettings.Instance.NeedsWebServer && !eventWebServer.Running)
             {
                 eventWebServer.Start();
+                ArenaWindow.OpenOnce(eventWebServer);
             }
         }
 

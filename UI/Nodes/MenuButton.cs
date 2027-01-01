@@ -673,6 +673,7 @@ namespace UI.Nodes
         {
             if (eventWebServer != null)
             {
+                webMenu.AddItem("Arena", OpenArena);
                 webMenu.AddItem("Local Web Page", () => OpenWebServer());
                 webMenu.AddItem("Seeder", () => OpenWebServer("seeder/"));
                 webMenu.AddItem("API Console", () => OpenWebServer("api/v1/docs"));
@@ -701,12 +702,25 @@ namespace UI.Nodes
             if (eventWebServer != null && eventWebServer.Running)
             {
                 ApplicationProfileSettings.Instance.HTTPServer = false;
+                ApplicationProfileSettings.Instance.OpenArena = false;
                 eventWebServer.Stop();
             }
         }
 
         // path: a page on the local web server, relative to its root (e.g. "seeder/").
         public void OpenWebServer(string path = "")
+        {
+            if (StartWebServer())
+                DataTools.StartBrowser(eventWebServer.Url.TrimEnd('/') + "/" + path);
+        }
+
+        public void OpenArena()
+        {
+            if (StartWebServer())
+                ArenaWindow.Open(eventWebServer);
+        }
+
+        private bool StartWebServer()
         {
             if (eventWebServer != null)
             {
@@ -720,8 +734,8 @@ namespace UI.Nodes
                     eventWebServer.Start();
                 }
 
-                DataTools.StartBrowser(eventWebServer.Url.TrimEnd('/') + "/" + path);
             }
+            return eventWebServer != null;
         }
 
         public void DeleteAllRaceData()

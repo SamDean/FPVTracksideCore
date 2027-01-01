@@ -62,6 +62,7 @@ namespace UI
             {
                 eventWebServer = new EventWebServer(ApplicationProfileSettings.Instance.EventStorageDirectory.FullName, a => platformTools.Invoke(a), this);
                 eventWebServer.Start();
+                ArenaWindow.OpenOnce(eventWebServer);
             }
             catch (Exception e)
             {
