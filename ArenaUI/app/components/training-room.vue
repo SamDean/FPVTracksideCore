@@ -127,20 +127,35 @@ const cards = computed<Card[]>(() => {
   ]
 })
 
-/** A time as flown beside what it counts as, so the step between them is what the handicap gives. Or one column for a count. */
+/** A time as flown beside what it counts as, so the step between them is what the handicap gives. One column for a count, or when both read the same. */
 const floor = computed<FloorGroup[]>(() => {
   const ranked = pilots.value.filter(pilot => pilot.position !== null)
   const from = index.value < FLOOR_PILOTS ? 0 : Math.min(index.value - FLOOR_PILOTS + 2, ranked.length - FLOOR_PILOTS)
   const shown = ranked.slice(Math.max(0, from), Math.max(0, from) + FLOOR_PILOTS)
   const height = columnHeights(shown)
-  return shown.map(pilot => ({
-    label: `${pilot.position}  ${pilot.name}`,
-    detail: pilot.count === null ? `${formatLap(pilot.realMs)}   ${formatLap(pilot.adjustedMs)}` : day.value!.ranking.by === 'MostLaps' ? formatLaps(pilot.count) : formatPacks(pilot.count),
-    bars: pilot.count === null
-      ? [{ id: pilot.id, height: height(pilot.realMs), color: REAL }, { id: pilot.id, height: height(pilot.adjustedMs), color: pilot.color }]
-      : [{ id: pilot.id, height: height(pilot.count), color: pilot.color }],
-  }))
+  return shown.map((pilot) => {
+    const real = formatLap(pilot.realMs)
+    const adjusted = formatLap(pilot.adjustedMs)
+    const own = { id: pilot.id, height: height(pilot.count ?? pilot.adjustedMs), color: pilot.color }
+    return {
+      label: `${pilot.position}  ${pilot.name}`,
+      detail: pilot.count !== null ? day.value!.ranking.by === 'MostLaps' ? formatLaps(pilot.count) : formatPacks(pilot.count) : real === adjusted ? adjusted : `${real}   ${adjusted}`,
+      bars: real === adjusted ? [own] : [{ id: pilot.id, height: height(pilot.realMs), color: REAL }, own],
+    }
+  })
 })
+const paired = computed(() => floor.value.some(({ bars }) => bars.length > 1))
+const taller = computed(() => day.value?.ranking.by === 'MostLaps' ? 'more laps' : day.value?.ranking.by === 'MostPacks' ? 'more packs' : 'faster')
+/** The camera sways, so the key keeps a strip of its own below the arena. */
+const key = useTemplateRef('key')
+const keyHeight = ref(0)
+const observer = new ResizeObserver(() => keyHeight.value = key.value?.offsetHeight ?? 0)
+watch(key, (now, before) => {
+  if (before) observer.unobserve(before)
+  if (now) observer.observe(now)
+  else keyHeight.value = 0
+})
+onBeforeUnmount(() => observer.disconnect())
 const names = computed(() => pilots.value.map(pilot => pilot.name).join(''))
 const show = computed<Show>(() => ({
   pose: POSES.run,
@@ -154,8 +169,8 @@ const show = computed<Show>(() => ({
 }))
 useArena(() => {
   if (!arena.value) return null
-  if (!flight.value) return { show: show.value }
-  return { live: { view: flight.value, clock: boards, waiting: day.value?.state === 'paused' ? 'Paused' : 'Ready', pinned: picked.value?.flying ? picked.value.id : null, onPick: pick, floor: floor.value, text: names.value } }
+  if (!flight.value) return { inset: keyHeight.value, show: show.value }
+  return { inset: keyHeight.value, live: { view: flight.value, clock: boards, waiting: day.value?.state === 'paused' ? 'Paused' : 'Ready', pinned: picked.value?.flying ? picked.value.id : null, onPick: pick, floor: floor.value, text: names.value } }
 })
 
 const gaps = computed(() => (['up', 'down'] as const).flatMap(side => day.value ? gapBeside(day.value, index.value, side) ?? [] : []))
@@ -237,6 +252,13 @@ const waiting = computed(() => problem.value ?? 'Reading the day')
         <RankToggle :by="by" class="mb-[0.3em]" @choose="choose" />
         <TrainingBoard :day="day" :picked="picked?.id ?? null" @pick="pick" />
       </div>
+      <ul v-if="floor.length" ref="key" class="bars-key" aria-label="What the bars show">
+        <template v-if="paired">
+          <li><i :style="{ background: REAL }" />Grey: real time</li>
+          <li>Pilot's colour: with handicap</li>
+        </template>
+        <li>Taller means {{ taller }}</li>
+      </ul>
     </template>
     <div v-else-if="day" class="beside-left">
       <h1>Training</h1>
@@ -366,5 +388,22 @@ const waiting = computed(() => problem.value ?? 'Reading the day')
 
 .now h1 {
   font-size: 1.7em;
+}
+
+.bars-key {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  gap: 1.5em;
+  padding-bottom: 0.3em;
+  color: var(--color-night-200);
+}
+
+.bars-key i {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.4em;
 }
 </style>
