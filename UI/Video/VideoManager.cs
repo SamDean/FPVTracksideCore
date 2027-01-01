@@ -479,17 +479,25 @@ namespace UI.Video
         }
 
 
-        public void StartRecording(Race race)
+        // Cameras that have made a recording since the race was started. The next one they make, after losing
+        // the picture or after the race was resumed, goes in a file of its own beside it.
+        private readonly HashSet<ICaptureFrameSource> recorded = new HashSet<ICaptureFrameSource>();
+        private bool continuesRecording;
+
+        public void StartRecording(Race race, bool resumed = false)
         {
-            this.race = race;
             lock (recording)
             {
+                this.race = race;
+                continuesRecording = resumed;
+                recorded.Clear();
+                recording.Clear();
                 foreach (ICaptureFrameSource source in frameSources.OfType<ICaptureFrameSource>().Where(r => r.VideoConfig.RecordVideoForReplays))
                 {
-                    // if all feeds on this source are FPV, only record if they're visible..
+                    // if all feeds on this source are FPV, only record if they're visible, or about to be..
                     if (source.VideoConfig.VideoBounds.All(r => r.SourceType == SourceTypes.FPVFeed))
                     {
-                        if (source.IsVisible)
+                        if (source.IsVisible || source.VideoConfig.VideoBounds.Any(b => race.GetPilot(b.GetChannel()) != null))
                         {
                             recording.Add(source);
                         }
@@ -526,15 +534,51 @@ namespace UI.Video
         private string GetRecordingFilename(Race race, FrameSource source)
         {
             int index = frameSources.IndexOf(source);
-            return Path.Combine(EventDirectory.FullName, race.ID.ToString(), index.ToString());
+            DirectoryInfo directory = new DirectoryInfo(Path.Combine(EventDirectory.FullName, race.ID.ToString()));
+            string name = Path.Combine(directory.FullName, index.ToString());
+            if (!directory.Exists)
+                return name;
+
+            FileInfo[] later = directory.GetFiles(index + "_*");
+            if (!continuesRecording && !recorded.Contains((ICaptureFrameSource)source))
+            {
+                // The race starts again from nothing, so this replaces what there was.
+                foreach (FileInfo file in later)
+                    file.Delete();
+                return name;
+            }
+            if (!directory.GetFiles(index + ".*").Any())
+                return name;
+
+            int part = 2;
+            while (later.Any(f => f.Name.StartsWith(index + "_" + part + ".")))
+                part++;
+            return name + "_" + part;
         }
 
-        public void LoadRecordings(Race race, FrameSourcesDelegate frameSourcesDelegate)
+        private static string CameraOf(string recordingPath)
+        {
+            return Path.GetFileName(recordingPath.Replace('\\', '/')).Split('.')[0].Split('_')[0];
+        }
+
+        // One recording from each camera: the one that was running at that time, or else the first after it.
+        public static VideoConfig[] RecordingsAt(IEnumerable<VideoConfig> recordings, DateTime? time)
+        {
+            return recordings.GroupBy(r => CameraOf(r.FilePath)).Select(camera =>
+            {
+                VideoConfig[] parts = camera.OrderBy(r => r.FrameTimes.Select(f => f.Time).DefaultIfEmpty().Min()).ToArray();
+                if (time == null)
+                    return parts.First();
+                return parts.FirstOrDefault(p => p.FrameTimes.Select(f => f.Time).DefaultIfEmpty().Max() >= time.Value) ?? parts.Last();
+            }).ToArray();
+        }
+
+        public void LoadRecordings(IEnumerable<VideoConfig> recordings, FrameSourcesDelegate frameSourcesDelegate)
         {
             MaintainConnections = false;
 
             VideoConfigs.Clear();
-            VideoConfigs.AddRange(GetRecordings(race));
+            VideoConfigs.AddRange(recordings);
             CreateFrameSource(VideoConfigs, frameSourcesDelegate);
             StartThread();
         }
@@ -714,6 +758,9 @@ namespace UI.Video
             mutex.Set();
         }
 
+        private const long PlentyOfSpace = 20L * 1024 * 1024 * 1024;
+
+        // Counts races, however many cameras each has. When the disk is filling up it counts files, which keeps fewer.
         public void CheckFileCount()
         {
             try
@@ -721,28 +768,74 @@ namespace UI.Video
                 int maxCount = ApplicationProfileSettings.Instance.VideosToKeep;
                 EventDirectory.Refresh();
 
-                FileInfo[] files = AllEventAllVideoFiles().ToArray();
+                FileInfo[][] races = AllEventAllVideoFiles().GroupBy(f => f.DirectoryName).Select(g => g.ToArray()).OrderBy(g => g.Max(f => f.LastWriteTime)).ToArray();
+                int files = races.Sum(r => r.Length);
 
-                int toDelete = files.Count() - maxCount;
-
-                if (toDelete > 0)
+                for (int i = 0; i < races.Length - 1; i++)
                 {
-                    IEnumerable<FileInfo> delete = files.OrderBy(r => r.LastWriteTime).Take(toDelete);
-                    foreach (FileInfo file in delete)
-                    {
-                        file.Delete();
+                    bool enoughRaces = races.Length - i <= maxCount;
+                    if (enoughRaces && (files <= maxCount || FreeSpace() > PlentyOfSpace))
+                        break;
 
-                        FileInfo xmlconfig = GetRecordingInfoFileName(file);
-                        if (xmlconfig.Exists)
-                        {
-                            xmlconfig.Delete();
-                        }
+                    files -= races[i].Length;
+                    foreach (FileInfo file in races[i])
+                    {
+                        DeleteRecording(file);
                     }
                 }
             }
-            catch
+            catch (Exception e)
             {
+                Logger.VideoLog.LogException(this, e);
             }
+        }
+
+        private void DeleteRecording(FileInfo file)
+        {
+            try
+            {
+                file.Delete();
+                GetRecordingInfoFileName(file).Delete();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // Someone may be watching it.
+                Logger.VideoLog.LogException(this, e);
+            }
+        }
+
+        // On the disk the recordings are on.
+        private long FreeSpace()
+        {
+            return new DriveInfo(EventDirectory.FullName).AvailableFreeSpace;
+        }
+
+        // Room for this race and the next from every camera that records.
+        public bool LowDiskSpace(TimeSpan raceLength)
+        {
+            const double bytesPerPixel = 12000000 / 8.0 / (1280 * 720 * 30);
+            double seconds = Math.Max(120, raceLength.TotalSeconds);
+            double needed = VideoConfigs.Where(c => c.RecordVideoForReplays && c.VideoMode != null).Sum(c => c.VideoMode.Width * c.VideoMode.Height * (double)c.VideoMode.FrameRate * bytesPerPixel * seconds * 2);
+            return FreeSpace() < Math.Max(1L << 30, needed);
+        }
+
+        private void WriteRecordingInfo(ICaptureFrameSource source)
+        {
+            RecodingInfo vi = new RecodingInfo(source);
+            // FilePath is stored relative to the working directory, so it
+            // has to be resolved before the .recordinfo.xml is placed
+            // next to the video file.
+            FileInfo videoFile = new FileInfo(IOTools.ResolveFromWorkingDirectory(vi.FilePath));
+            FileInfo recordingInfo = GetRecordingInfoFileName(videoFile);
+            IOTools.Write(recordingInfo.Directory.FullName, recordingInfo.Name, vi);
+        }
+
+        // Ends a recording that its camera can't go on with. The worker starts the next one.
+        private void EndRecording(ICaptureFrameSource source)
+        {
+            source.StopRecording();
+            if (source.VideoConfig.RecordVideoForReplays && source.FrameTimes != null && source.FrameTimes.Any())
+                WriteRecordingInfo(source);
         }
 
         private IEnumerable<FileInfo> AllEventAllVideoFiles()
@@ -794,6 +887,7 @@ namespace UI.Video
         private void WorkerThread()
         {
             bool someFinalising = false;
+            bool someComingBack = false;
 
             List<FrameSource> needsVideoInfoWrite = new List<FrameSource>();
             while (runWorker)
@@ -801,7 +895,7 @@ namespace UI.Video
                 try
                 {
                     // Wait for a set on the mutex or just every X ms
-                    if (!mutex.WaitOne(someFinalising ? 500 : 4000))
+                    if (!mutex.WaitOne(someFinalising || someComingBack ? 500 : 4000))
                     {
                         
                     }
@@ -819,12 +913,23 @@ namespace UI.Video
                     }
 
                     bool doCountClean = false;
+                    someComingBack = false;
                     lock (recording)
                     {
                         try
                         {
                             foreach (ICaptureFrameSource source in recording)
                             {
+                                // Left on by a start that came to nothing.
+                                if (source.Recording && !recorded.Contains(source))
+                                    EndRecording(source);
+
+                                if (!source.Recording && recorded.Contains(source) && !((FrameSource)source).Connected)
+                                {
+                                    someComingBack = true;
+                                    continue;
+                                }
+
                                 if (!source.Recording)
                                 {
                                     FrameSource frameSource = source as FrameSource;
@@ -838,6 +943,7 @@ namespace UI.Video
                                     
                                     string filename = GetRecordingFilename(race, (FrameSource)source);
                                     source.StartRecording(filename);
+                                    recorded.Add(source);
                                     doCountClean = true;
 
                                     needsVideoInfoWrite.Add((FrameSource)source);
@@ -881,13 +987,7 @@ namespace UI.Video
                             {
                                 if (source.FrameTimes != null && source.FrameTimes.Any())
                                 {
-                                    RecodingInfo vi = new RecodingInfo(source);
-                                    // FilePath is stored relative to the working directory, so it
-                                    // has to be resolved before the .recordinfo.xml is placed
-                                    // next to the video file.
-                                    FileInfo videoFile = new FileInfo(IOTools.ResolveFromWorkingDirectory(vi.FilePath));
-                                    FileInfo recordingInfo = GetRecordingInfoFileName(videoFile);
-                                    IOTools.Write(recordingInfo.Directory.FullName, recordingInfo.Name, vi);
+                                    WriteRecordingInfo(source);
                                     needsVideoInfoWrite.Remove((FrameSource)source);
                                 }
                             }
@@ -918,6 +1018,11 @@ namespace UI.Video
                     {
                         try
                         {
+                            if (frameSource is ICaptureFrameSource capture && capture.Recording)
+                            {
+                                EndRecording(capture);
+                            }
+
                             if (frameSource.State != FrameSource.States.Stopped)
                             {
                                 frameSource.Stop();
@@ -940,6 +1045,8 @@ namespace UI.Video
                             if (result)
                             {
                                 OnStart?.Invoke(frameSource);
+                                // Straight on with recording, if it was.
+                                mutex.Set();
                             }
                         }
                         catch (Exception e)

@@ -703,6 +703,10 @@ namespace UI
         private bool RecoverRace(Race toRecover)
         {
             bool recoveredRace = EventManager.RaceManager.ResumeRace(toRecover);
+            if (recoveredRace)
+            {
+                videoManager.StartRecording(toRecover, true);
+            }
             if (recoveredRace && ApplicationProfileSettings.Instance.AutoHideShowPilotList)
             {
                 ShowPilotList(false);
@@ -1016,8 +1020,8 @@ namespace UI
 
             if (LowDiskSpace())
             {
-                StartProblem = "the disk is nearly full (less than 1 GB left)";
-                Popuper.PopupMessage("Race Start Cancelled. Low on disk space (< 1gb)");
+                StartProblem = "the disk is nearly full, with too little room to record the race";
+                Popuper.PopupMessage("Race Start Cancelled. Too little disk space to record the race");
                 return false;
             }
 
@@ -1734,21 +1738,15 @@ namespace UI
 
         private bool LowDiskSpace()
         {
-            long lowSpace = 1024 * 1024 * 1024; //1gb
-
-            DriveInfo drive = new DriveInfo(IOTools.WorkingDirectory.FullName);
             try
             {
-                if (drive.AvailableFreeSpace < lowSpace)
-                {
-                    return true;
-                }
+                return videoManager.LowDiskSpace(EventManager.Event.RaceLength);
             }
-            catch
+            catch (Exception e)
             {
+                Logger.VideoLog.LogException(this, e);
                 return true;
             }
-            return false;
         }
     }
 }

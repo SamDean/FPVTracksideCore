@@ -186,6 +186,13 @@ namespace UI.Video
 
         public void Seek(DateTime seekTime)
         {
+            // A race that was stopped and resumed, or a camera that dropped out, has several recordings.
+            if (!VideoManager.RecordingsAt(recordings, seekTime).All(IsPlaying))
+            {
+                ReplayRace(race, seekTime, SeekNode.PlayButton.Visible);
+                return;
+            }
+
             foreach (IPlaybackFrameSource frameSource in GetFileFrameSources())
             {
                 frameSource.SetPosition(seekTime);
@@ -244,9 +251,42 @@ namespace UI.Video
             }
             primary = null;
             race = null;
+            recordings = new VideoConfig[0];
+            playing = new VideoConfig[0];
         }
 
         public bool ReplayRace(Race race, Lap lap = null)
+        {
+            return ReplayRace(race, lap?.Start, lap != null);
+        }
+
+        private VideoConfig[] recordings = new VideoConfig[0];
+        private VideoConfig[] playing = new VideoConfig[0];
+        private bool pauseOnStart;
+
+        // By its file, as recordings are otherwise alike to VideoConfig.Equals.
+        private bool IsPlaying(VideoConfig recording)
+        {
+            return playing.Any(p => p.FilePath == recording.FilePath);
+        }
+
+        // On to what was recorded after the race was resumed.
+        private void PlayNextPart()
+        {
+            if (race == null || recordings.Length == playing.Length || SeekNode.PlayButton.Visible || primary.FrameTimes == null || !primary.FrameTimes.Any())
+                return;
+
+            // Just before the end, as it then starts again by itself.
+            DateTime end = primary.FrameTimes.Last().Time;
+            if (primary.CurrentTime < end - TimeSpan.FromSeconds(0.2))
+                return;
+
+            DateTime next = recordings.Where(r => !IsPlaying(r)).Select(r => r.FrameTimes.Select(f => f.Time).DefaultIfEmpty().Min()).Where(t => t > end).DefaultIfEmpty().Min();
+            if (next != default)
+                ReplayRace(race, next, false);
+        }
+
+        private bool ReplayRace(Race race, DateTime? time, bool paused)
         {
             try
             {
@@ -254,14 +294,8 @@ namespace UI.Video
                 SeekNode.ClearRace();
 
                 this.race = race;
-                if (lap != null)
-                {
-                    seekOnStart = lap.Start;
-                }
-                else
-                {
-                    seekOnStart = null;
-                }
+                seekOnStart = time;
+                pauseOnStart = paused;
 
                 PlaybackVideoManager = VideoManagerFactory.CreateVideoManager();
                 PlaybackVideoManager.OnStart += PlaybackVideoManager_OnStart;
@@ -270,14 +304,18 @@ namespace UI.Video
                 ChannelsGridNode.RelativeBounds = new RectangleF(0, 0, 1, 1 - seekBarHeight);
                 AddChild(ChannelsGridNode);
 
-                PlaybackVideoManager.LoadRecordings(race, (fs) =>
+                recordings = PlaybackVideoManager.GetRecordings(race).ToArray();
+                playing = VideoManager.RecordingsAt(recordings, time);
+                DateTime[] recordedTimes = recordings.SelectMany(r => r.FrameTimes).Select(f => f.Time).ToArray();
+
+                PlaybackVideoManager.LoadRecordings(playing, (fs) =>
                 {
                     IEnumerable<IPlaybackFrameSource> frameSources = fs.OfType<IPlaybackFrameSource>();
 
                     if (frameSources.Any())
                     {
-                        minStart = frameSources.Select(r => r.StartTime).Min();
-                        maxEnd = frameSources.Select(r => r.StartTime + r.Length).Max();
+                        minStart = frameSources.Select(r => r.StartTime).Concat(recordedTimes).Min();
+                        maxEnd = frameSources.Select(r => r.StartTime + r.Length).Concat(recordedTimes).Max();
                     }
                     else
                     {
@@ -344,17 +382,23 @@ namespace UI.Video
 
         private void PlaybackVideoManager_OnStart(FrameSource obj)
         {
-            if (primary == null)
+            // The cameras start one after another, and each has to be put at the right place.
+            IPlaybackFrameSource started = (IPlaybackFrameSource)obj;
+            bool first = primary == null;
+            if (first)
             {
-                primary = (IPlaybackFrameSource)obj;
+                primary = started;
             }
-            PlaybackVideoManager.OnStart -= PlaybackVideoManager_OnStart;
 
             if (seekOnStart != null)
             {
-                Seek(seekOnStart.Value);
-                Stop();
-                seekOnStart = null;
+                started.SetPosition(first || pauseOnStart ? seekOnStart.Value : primary.CurrentTime);
+                if (pauseOnStart)
+                {
+                    started.Pause();
+                    if (first)
+                        Stop();
+                }
             }
         }
 
@@ -561,6 +605,8 @@ namespace UI.Video
                         ChannelsGridNode.SetReorderType(ApplicationProfileSettings.Instance.PilotOrderMidRace == ApplicationProfileSettings.OrderTypes.Channel ? ChannelsGridNode.ReOrderTypes.ChannelOrder : ChannelsGridNode.ReOrderTypes.PositionOrder);
                         ChannelsGridNode.Reorder();
                     }
+
+                    PlayNextPart();
                 }
             }
         }

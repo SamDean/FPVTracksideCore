@@ -237,6 +237,11 @@ namespace Webb
             {
                 await HandleRequest(context);
             }
+            catch (HttpListenerException ex)
+            {
+                Logger.HTTP.Log(this, "A device left before it had its answer: " + ex.Message);
+                context.Response.Abort();
+            }
             catch (Exception ex)
             {
                 if (running)

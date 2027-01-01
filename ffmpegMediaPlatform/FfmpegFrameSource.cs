@@ -525,6 +525,9 @@ namespace FfmpegMediaPlatform
         {
             try
             {
+                // First, as the reading thread may be waiting for a picture that never comes.
+                StopProcessAsync();
+
                 // Wait for reading thread to finish
                 if (thread != null && thread.IsAlive)
                 {
@@ -539,8 +542,6 @@ namespace FfmpegMediaPlatform
                     }
                     thread = null;
                 }
-
-                StopProcessAsync();
             }
             catch (Exception ex)
             {

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 
 namespace FfmpegMediaPlatform
 {
@@ -13,6 +14,8 @@ namespace FfmpegMediaPlatform
         private byte[] lastFrame;
         private DateTime lastFrameTime = DateTime.MinValue;
         private static readonly TimeSpan FrameHoldDuration = TimeSpan.FromSeconds(5);
+        // A sender that lost its Wi-Fi or power says nothing, and ffmpeg listens to no other until it is started again.
+        private static readonly TimeSpan SilentTooLong = TimeSpan.FromSeconds(10);
 
         public FfmpegRtmpFrameSource(FfmpegMediaFramework ffmpegMediaFramework, VideoConfig videoConfig)
             : base(ffmpegMediaFramework, videoConfig)
@@ -37,11 +40,74 @@ namespace FfmpegMediaPlatform
             };
         }
 
+        // Reads ffmpeg's pictures on a thread of its own. They come in over a hundred small pieces each, and
+        // waiting for those one at a time from the camera's thread cost more than the video itself.
+        private sealed class PictureReader
+        {
+            private readonly Stream stream;
+            private readonly object locker = new object();
+            private byte[] reading;
+            private byte[] ready;
+            private bool fresh;
+
+            public bool Ended { get; private set; }
+
+            public PictureReader(Stream stream, int size)
+            {
+                this.stream = stream;
+                reading = new byte[size];
+                ready = new byte[size];
+                new Thread(Read) { Name = "RTMP pictures", IsBackground = true }.Start();
+            }
+
+            private void Read()
+            {
+                try
+                {
+                    while (true)
+                    {
+                        stream.ReadExactly(reading);
+                        lock (locker)
+                        {
+                            (reading, ready) = (ready, reading);
+                            fresh = true;
+                            Monitor.Pulse(locker);
+                        }
+                    }
+                }
+                catch (Exception e) when (e is IOException || e is ObjectDisposedException || e is InvalidOperationException || e is OperationCanceledException)
+                {
+                    Tools.Logger.VideoLog.Log(this, "Stream ended: " + e.Message);
+                }
+                finally
+                {
+                    lock (locker)
+                    {
+                        Ended = true;
+                        Monitor.Pulse(locker);
+                    }
+                }
+            }
+
+            // Swaps the newest picture into last. False when none came in time.
+            public bool Take(ref byte[] last, int waitMs)
+            {
+                lock (locker)
+                {
+                    if (!fresh && !Ended)
+                        Monitor.Wait(locker, waitMs);
+                    if (!fresh)
+                        return false;
+                    (last, ready) = (ready, last != null && last.Length == ready.Length ? last : new byte[ready.Length]);
+                    fresh = false;
+                    return true;
+                }
+            }
+        }
+
         protected override void Run()
         {
-            byte[] readBuffer = null;
-            int totalBytesRead = 0;
-            System.Threading.Tasks.Task<int> pendingRead = null;
+            PictureReader reader = null;
 
             while (run)
             {
@@ -49,74 +115,42 @@ namespace FfmpegMediaPlatform
                 {
                     if (!inited)
                     {
-                        System.Threading.Thread.Sleep(10);
+                        Thread.Sleep(10);
                         continue;
                     }
 
-                    if (process == null || process.HasExited)
+                    bool silent = lastFrameTime != DateTime.MinValue && DateTime.UtcNow - lastFrameTime > SilentTooLong;
+                    if (process == null || (reader != null && reader.Ended) || silent)
                     {
                         // Client disconnected or ffmpeg exited — restart to listen again
                         Connected = false;
                         break;
                     }
 
-                    int bytesToRead = buffer.Length;
+                    reader ??= new PictureReader(process.StandardOutput.BaseStream, buffer.Length);
 
-                    // Allocate/reallocate read buffer if needed (separate from display buffer)
-                    if (readBuffer == null || readBuffer.Length != bytesToRead)
+                    // Two pictures' time, so one that is a little late isn't taken for a gap.
+                    float frameRate = VideoConfig.VideoMode?.FrameRate > 0 ? VideoConfig.VideoMode.FrameRate : 30;
+                    if (reader.Take(ref lastFrame, (int)(2000 / frameRate)))
                     {
-                        readBuffer = new byte[bytesToRead];
-                        totalBytesRead = 0;
-                        pendingRead = null;
+                        System.Array.Copy(lastFrame, buffer, buffer.Length);
+                        lastFrameTime = DateTime.UtcNow;
                     }
-
-                    int frameIntervalMs = VideoConfig.VideoMode?.FrameRate > 0
-                        ? (int)(1000f / VideoConfig.VideoMode.FrameRate)
-                        : 33;
-
-                    // Only start a new read if there isn't one already in flight
-                    if (pendingRead == null)
-                        pendingRead = process.StandardOutput.BaseStream.ReadAsync(readBuffer, totalBytesRead, bytesToRead - totalBytesRead);
-
-                    if (!pendingRead.Wait(frameIntervalMs))
+                    else if (!reader.Ended)
                     {
-                        // Still waiting — show fallback but keep the same read in flight
                         ShowFallback();
-                        ProcessCameraFrame();
+                    }
+                    else
+                    {
                         continue;
                     }
-
-                    int bytesRead = pendingRead.Result;
-                    pendingRead = null;
-
-                    if (bytesRead == 0)
-                    {
-                        // Stream closed
-                        Connected = false;
-                        break;
-                    }
-
-                    totalBytesRead += bytesRead;
-
-                    if (totalBytesRead < bytesToRead)
-                        continue; // Still mid-frame — keep accumulating, no display yet
-
-                    // Complete frame — push to display buffer and save
-                    System.Array.Copy(readBuffer, buffer, bytesToRead);
-                    if (lastFrame == null || lastFrame.Length != bytesToRead)
-                        lastFrame = new byte[bytesToRead];
-                    System.Array.Copy(readBuffer, lastFrame, bytesToRead);
-                    lastFrameTime = DateTime.UtcNow;
-                    totalBytesRead = 0;
 
                     ProcessCameraFrame();
                 }
                 catch (Exception ex)
                 {
                     Tools.Logger.VideoLog.LogException(this, ex);
-                    totalBytesRead = 0;
-                    pendingRead = null;
-                    System.Threading.Thread.Sleep(100);
+                    Thread.Sleep(100);
                 }
             }
         }
@@ -133,6 +167,7 @@ namespace FfmpegMediaPlatform
 
         public override bool Start()
         {
+            lastFrameTime = DateTime.MinValue;
             idleFrame = LoadTestPattern(VideoConfig.VideoMode?.Width ?? 1280, VideoConfig.VideoMode?.Height ?? 720);
             return base.Start();
         }
@@ -188,12 +223,13 @@ namespace FfmpegMediaPlatform
 
             string listenArg = listenMode ? "-listen 1 " : "";
 
-            string ffmpegArgs = $"{listenArg}" +
-                                $"-i \"{url}\" " +
-                                $"-fflags nobuffer " +
+            // Before -i, or they do nothing and ffmpeg studies the stream for 5 seconds, which it then runs behind.
+            string ffmpegArgs = $"-fflags nobuffer " +
                                 $"-flags low_delay " +
-                                $"-max_delay 0 " +
-                                $"-strict experimental " +
+                                $"-analyzeduration 500000 " +
+                                $"-probesize 500000 " +
+                                $"{listenArg}" +
+                                $"-i \"{url}\" " +
                                 $"-an " +
                                 $"-vf \"{filterChain}\" " +
                                 $"-f rawvideo pipe:1";

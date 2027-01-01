@@ -46,6 +46,11 @@ namespace FfmpegMediaPlatform
         private Task frameWritingTask;
         private CancellationTokenSource frameWritingCancellation;
 
+        // A second or so. When the PC can't keep up, pictures are left out rather than filling its memory.
+        private const int MaxQueued = 30;
+        private static readonly TimeSpan finishTimeout = TimeSpan.FromSeconds(10);
+        private int leftOut;
+
         public bool IsRecording => isRecording;
         public string CurrentOutputPath => currentOutputPath;
         public FrameTime[] FrameTimes => frameTimes?.ToArray() ?? new FrameTime[0];
@@ -105,6 +110,7 @@ namespace FfmpegMediaPlatform
                     frameTimes.Clear();
                     recordingStartTime = UnifiedFrameTimingManager.InitializeRecordingStartTime();
                     recordingFrameCounter = 0;
+                    leftOut = 0;
                     lastFrameWriteTime = DateTime.MinValue;
 
                     // Reset async components
@@ -118,6 +124,7 @@ namespace FfmpegMediaPlatform
                     if (!InitializeEncoder(outputPath, frameWidth, frameHeight, frameRate, hardwareAcceleration))
                     {
                         Tools.Logger.VideoLog.LogCall(this, "Failed to initialize FFmpeg encoder");
+                        CleanupEncoder();
                         return false;
                     }
 
@@ -335,7 +342,15 @@ namespace FfmpegMediaPlatform
                 }
 
                 // Write header
-                int headerRet = ffmpeg.avformat_write_header(formatContext, null);
+                // Playable even if the PC loses power halfway, and turned into an ordinary file at the end.
+                AVDictionary* options = null;
+                if (ffmpeg.avformat_version() >= HybridMp4)
+                {
+                    ffmpeg.av_dict_set(&options, "movflags", "hybrid_fragmented", 0);
+                    ffmpeg.av_dict_set(&options, "min_frag_duration", "1000000", 0);
+                }
+                int headerRet = ffmpeg.avformat_write_header(formatContext, &options);
+                ffmpeg.av_dict_free(&options);
                 if (headerRet < 0)
                 {
                     Tools.Logger.VideoLog.LogCall(this, $"Failed to write header: {headerRet}");
@@ -351,6 +366,8 @@ namespace FfmpegMediaPlatform
                 return false;
             }
         }
+
+        private const uint HybridMp4 = (61u << 16) | (7u << 8) | 100u;
 
         private static unsafe bool CanOpen(AVCodec* codec, int width, int height, float frameRate)
         {
@@ -398,6 +415,13 @@ namespace FfmpegMediaPlatform
                         lastFrameWriteTime = captureTime;
                     }
 
+                    if (frameQueue.Count >= MaxQueued)
+                    {
+                        if (leftOut++ % 100 == 0)
+                            Tools.Logger.VideoLog.Log(this, "Recording can't keep up, pictures left out: " + leftOut, null, Tools.Logger.LogType.Error);
+                        return false;
+                    }
+
                     // Rent a pooled buffer and copy the frame data. The encoding worker returns
                     // the buffer to the pool after EncodeFrame completes, so the caller's buffer
                     // is safe to reuse immediately after this method returns.
@@ -440,7 +464,7 @@ namespace FfmpegMediaPlatform
         {
             try
             {
-                while (!cancellationToken.IsCancellationRequested && isRecording)
+                while (!cancellationToken.IsCancellationRequested && (isRecording || !frameQueue.IsEmpty))
                 {
                     await frameQueueSemaphore.WaitAsync(cancellationToken);
 
@@ -541,17 +565,17 @@ namespace FfmpegMediaPlatform
         /// <summary>
         /// Stop the current recording
         /// </summary>
-        public bool StopRecording(int timeoutMs = 500)
+        public bool StopRecording()
         {
             if (disposed)
             {
                 return true; // Already disposed, nothing to stop
             }
 
-            return StopRecordingAsync(timeoutMs).GetAwaiter().GetResult();
+            return StopRecordingAsync().GetAwaiter().GetResult();
         }
 
-        private async Task<bool> StopRecordingAsync(int timeoutMs = 500)
+        private async Task<bool> StopRecordingAsync()
         {
             if (disposed)
             {
@@ -572,10 +596,12 @@ namespace FfmpegMediaPlatform
                     return true;
                 }
 
-                frameWritingCancellation.Cancel();
                 isRecording = false;
+                // Lets the writer finish what it has and then see that it's over.
+                frameQueueSemaphore.Release();
             }
 
+            bool writerDone = taskToWait == null;
             try
             {
                 Tools.Logger.VideoLog.LogCall(this, "Stopping LibAV recording");
@@ -585,12 +611,19 @@ namespace FfmpegMediaPlatform
                 {
                     try
                     {
-                        await taskToWait.WaitAsync(TimeSpan.FromMilliseconds(timeoutMs / 2));
+                        await taskToWait.WaitAsync(finishTimeout).ConfigureAwait(false);
+                        writerDone = true;
                     }
                     catch (TimeoutException)
                     {
-                        Tools.Logger.VideoLog.LogCall(this, "Frame writing task did not complete in time");
+                        Tools.Logger.VideoLog.Log(this, "The recording didn't finish in time", currentOutputPath, Tools.Logger.LogType.Error);
+                        frameWritingCancellation.Cancel();
                     }
+                }
+                if (!writerDone)
+                {
+                    RecordingStopped?.Invoke(currentOutputPath, false);
+                    return false;
                 }
 
                 bool success = false;
@@ -638,7 +671,11 @@ namespace FfmpegMediaPlatform
             }
             finally
             {
-                CleanupEncoder();
+                // Freeing it while the writer still uses it would crash the app.
+                if (writerDone)
+                    CleanupEncoder();
+                else
+                    _ = taskToWait.ContinueWith(t => CleanupEncoder(), TaskScheduler.Default);
             }
         }
 
@@ -772,14 +809,12 @@ namespace FfmpegMediaPlatform
             if (disposed)
                 return;
 
-            disposed = true;
-
             try
             {
-                if (isRecording)
-                {
-                    StopRecording(500);
-                }
+                bool finished = !isRecording || StopRecording() || frameWritingTask == null || frameWritingTask.IsCompleted;
+                disposed = true;
+                if (!finished)
+                    return;
 
                 CleanupEncoder();
                 frameWritingCancellation?.Dispose();

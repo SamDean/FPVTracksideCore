@@ -575,54 +575,14 @@ namespace FfmpegMediaPlatform
                         // Calculate timestamp for this frame using XML frame timing if available
                         TimeSpan frameTime = TimeSpan.Zero;
                         
-                        // Try to use XML frame timing first (synchronized with race timeline)
-                        if (frameTimesData != null && frameTimesData.Length > 0)
+                        // Recordings carry the time each picture was taken, also after a gap.
+                        long framePts = frame->best_effort_timestamp;
+                        if (framePts == ffmpeg.AV_NOPTS_VALUE) framePts = frame->pts;
+                        if (framePts != ffmpeg.AV_NOPTS_VALUE)
                         {
-                            // Get the video's internal timestamp as an index
-                            long pts = frame->best_effort_timestamp;
-                            if (pts == ffmpeg.AV_NOPTS_VALUE) pts = frame->pts;
-                            
-                            if (pts != ffmpeg.AV_NOPTS_VALUE)
-                            {
-                                double videoSec = (pts - startPts) * tb;
-                                int frameIndex = Math.Max(0, (int)(videoSec * frameRate));
-                                
-                                // Use XML timing if we have frame data for this index
-                                if (frameIndex < frameTimesData.Length)
-                                {
-                                    frameTime = frameTimesData[frameIndex].Time - startTime;
-                                    // if (loopCount < 10 || loopCount % 60 == 0)
-                                    // {
-                                    //     Tools.Logger.VideoLog.LogCallDebugOnly(this, $"ReadLoop: Using XML timing - frameIndex={frameIndex}, xmlTime={frameTimesData[frameIndex].Time:HH:mm:ss.fff}, frameTime={frameTime.TotalSeconds:F2}s");
-                                    // }
-                                }
-                                else
-                                {
-                                    // Fall back to video timing if beyond XML data
-                                    frameTime = TimeSpan.FromSeconds(Math.Max(0, videoSec));
-                                    // if (loopCount < 10 || loopCount % 60 == 0)
-                                    // {
-                                    //     Tools.Logger.VideoLog.LogCallDebugOnly(this, $"ReadLoop: Using video timing (beyond XML) - frameTime={frameTime.TotalSeconds:F2}s");
-                                    // }
-                                }
-                            }
+                            frameTime = TimeSpan.FromSeconds(Math.Max(0, (framePts - startPts) * tb));
                         }
-                        else
-                        {
-                            // Fall back to video's internal timing if no XML data
-                            long pts = frame->best_effort_timestamp;
-                            if (pts == ffmpeg.AV_NOPTS_VALUE) pts = frame->pts;
-                            if (pts != ffmpeg.AV_NOPTS_VALUE)
-                            {
-                                double sec = (pts - startPts) * tb;
-                                frameTime = TimeSpan.FromSeconds(Math.Max(0, sec));
-                                // if (loopCount < 10 || loopCount % 60 == 0)
-                                // {
-                                //     Tools.Logger.VideoLog.LogCallDebugOnly(this, $"ReadLoop: Using video timing (no XML) - frameTime={frameTime.TotalSeconds:F2}s");
-                                // }
-                            }
-                        }
-                        
+
                         // Use natural frame timing from MKV file - no artificial pacing
                         // The frame timing (frameTime) already contains the correct intervals from the video
                         

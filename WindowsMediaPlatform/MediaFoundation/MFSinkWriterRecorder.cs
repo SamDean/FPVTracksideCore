@@ -112,7 +112,7 @@ namespace WindowsMediaPlatform.MediaFoundation
             {
                 Logger.VideoLog.LogException(this, e);
                 Logger.VideoLog.Log(this, "Hardware recording setup failed, falling back to software");
-                StopRecording();
+                AbandonWriter();
                 return StartSoftware(filename, inputType);
             }
             finally
@@ -190,7 +190,7 @@ namespace WindowsMediaPlatform.MediaFoundation
             {
                 Logger.VideoLog.LogException(this, e);
                 Logger.VideoLog.Log(this, "DS→MF recording setup failed");
-                StopRecording();
+                AbandonWriter();
                 return false;
             }
             finally
@@ -230,7 +230,7 @@ namespace WindowsMediaPlatform.MediaFoundation
             catch (Exception e)
             {
                 Logger.VideoLog.LogException(this, e);
-                StopRecording();
+                AbandonWriter();
                 return false;
             }
         }
@@ -276,12 +276,26 @@ namespace WindowsMediaPlatform.MediaFoundation
             catch (Exception e)
             {
                 Logger.VideoLog.LogException(this, e);
-                StopRecording();
+                AbandonWriter();
                 return false;
             }
             finally
             {
                 MFHelper.SafeRelease(format);
+            }
+        }
+
+        // For one that failed before it began. It would keep its file open, so nothing else could record there.
+        private void AbandonWriter()
+        {
+            StopRecording();
+            lock (writerLocker)
+            {
+                if (!flushing)
+                {
+                    MFHelper.SafeRelease(writer);
+                    writer = null;
+                }
             }
         }
 
