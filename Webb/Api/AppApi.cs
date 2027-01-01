@@ -60,8 +60,9 @@ namespace Webb.Api
             Write("PATCH", "app/view", ui, "Change the on-screen switches", typeof(AppViewChange), typeof(AppState), r =>
             {
                 AppViewChange change = r.BodyAs<AppViewChange>();
-                if (change != null)
-                    App.SetView(change);
+                if (change.AutoRunnerAddSeconds.HasValue && !(Math.Abs(change.AutoRunnerAddSeconds.Value) <= 86400))
+                    throw ApiException.BadRequest("autoRunnerAddSeconds must be within a day");
+                App.SetView(change);
                 return AppState();
             }, "Pilot list, worm, laps under the video tiles, subtitles, TTS/WAV mute, auto-runner pause and timer, channel tiles (`channelVisibility` +1 shows more, -1 fewer) and re-ordering them. Anything left out is unchanged.");
             Write("POST", "app/replay", ui, "Replay a race", typeof(ReplayRequest), typeof(AppState), r =>

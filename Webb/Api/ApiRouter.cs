@@ -84,6 +84,8 @@ namespace Webb.Api
                 JToken token = JToken.Parse(string.IsNullOrWhiteSpace(Body) ? "[]" : Body);
                 if (token.Type != JTokenType.Array)
                     throw ApiException.BadRequest("the request body must be a JSON array");
+                if (token.Any(item => item.Type == JTokenType.Null))
+                    throw ApiException.BadRequest("the array can't have null in it");
                 return token.ToObject<T>(ApiJson.Serializer);
             }
             catch (ApiException)

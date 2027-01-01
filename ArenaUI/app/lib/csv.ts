@@ -6,7 +6,7 @@ const NUMBER = /^[+-]?\d+(?:[.,]\d+)?$/
 /** Pilots can choose their own names, and a spreadsheet would run one that looks like a formula. The ' makes it text. Some countries' Excel splits at semicolons, even inside quotes, so what follows one could be a formula too. */
 function cell(value: string | null): string {
   const text = (value ?? '').replace(/[;\t\r\n]+/g, ' ')
-  const safe = /^\s*[=+\-@]/.test(text.normalize('NFKC')) && !NUMBER.test(text) ? `'${text}` : text
+  const safe = /^\s*[=+\-@＝＋－＠]/.test(text) && !NUMBER.test(text) ? `'${text}` : text
   return /[",]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe
 }
 
