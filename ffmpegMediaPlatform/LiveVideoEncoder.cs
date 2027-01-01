@@ -41,7 +41,8 @@ namespace FfmpegMediaPlatform
                 return new[] { "h264_nvenc", "h264_qsv", "h264_amf", "libopenh264", "h264_mf" };
             if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
                 return new[] { "h264_videotoolbox", "libopenh264" };
-            return new[] { "h264_nvenc", "h264_qsv", "libopenh264" };
+            // The FFmpeg of most distributions has x264 rather than OpenH264.
+            return new[] { "h264_nvenc", "h264_qsv", "libopenh264", "libx264" };
         }
 
         /// <summary>
@@ -135,6 +136,8 @@ namespace FfmpegMediaPlatform
                     return new Dictionary<string, string> { { "preset", "veryfast" }, { "async_depth", "1" }, { "low_delay_brc", "1" }, { "forced_idr", "1" } };
                 case "h264_amf":
                     return new Dictionary<string, string> { { "usage", "ultralowlatency" }, { "quality", "speed" }, { "rc", "cbr" }, { "forced_idr", "1" } };
+                case "libx264":
+                    return new Dictionary<string, string> { { "preset", "ultrafast" }, { "tune", "zerolatency" }, { "profile", "baseline" } };
                 case "h264_videotoolbox":
                     return new Dictionary<string, string> { { "realtime", "1" }, { "prio_speed", "1" }, { "allow_sw", "1" } };
                 case "h264_mf":

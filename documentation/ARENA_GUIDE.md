@@ -2,7 +2,7 @@
 
 The arena is FPVTrackside's browser interface. It opens by itself when FPVTrackside starts. The original window is still there and does everything it always did.
 
-You need Windows 10 or 11, or Linux, or a Mac with macOS 15 or newer. A graphics card helps but isn't required.
+You need Windows 10 or 11, or Linux, or a Mac with macOS 15 or newer. A graphics card helps but isn't required. On Linux, install FFmpeg 7 (Ubuntu 25.04, Debian 13, or newer have it) for recordings, replays and video in the browser, and `espeak-ng` for speech.
 
 ## Your first race
 

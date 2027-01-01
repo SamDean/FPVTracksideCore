@@ -141,6 +141,9 @@ FPVTracksideCore/
    
    # macOS
    dotnet build "FPVMacside - Core.sln"
+
+   # Linux, also from Windows (MediaMtxOS picks the video server for the browser)
+   dotnet publish FPVTuxSideCore/FPVTuxSideCore.csproj -c Release -r linux-x64 --self-contained true -p:MediaMtxOS=linux
    ```
 
 4. **Run the Application**

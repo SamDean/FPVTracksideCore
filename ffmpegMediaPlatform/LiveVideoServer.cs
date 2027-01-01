@@ -92,6 +92,10 @@ namespace FfmpegMediaPlatform
                     string config = Path.Combine(directory, "mediamtx.yml");
                     File.WriteAllText(config, Config(RtspPort, port, FreePort(ProtocolType.Udp), onNetwork));
 
+                    // A package made on Windows doesn't say that it's a program.
+                    if (!OperatingSystem.IsWindows())
+                        File.SetUnixFileMode(ExecutablePath, File.GetUnixFileMode(ExecutablePath) | UnixFileMode.UserExecute);
+
                     process?.Dispose();
                     process = new Process
                     {

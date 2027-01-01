@@ -13,6 +13,8 @@ namespace FfmpegMediaPlatform
         private static extern IntPtr LoadLibrary(string lpFileName);
 
         private static bool registered;
+        // The version FFmpeg.AutoGen is made for.
+        private static readonly string LibraryFile = RuntimeInformation.IsOSPlatform(OSPlatform.OSX) ? "libavcodec.61*.dylib" : "libavcodec.so.61*";
         private static readonly Dictionary<string, IntPtr> handleCache = new();
         private static readonly string[] rootCandidates = new[]
         {
@@ -21,6 +23,7 @@ namespace FfmpegMediaPlatform
             "/opt/homebrew/opt/ffmpeg/lib",            // stable symlink
             "/usr/lib64",                              // Fedora/RHEL
             "/usr/lib/x86_64-linux-gnu",               // Debian/Ubuntu
+            "/usr/lib/aarch64-linux-gnu",              // the same on Arm
             "/usr/lib"                                 // generic fallback
         };
 
@@ -232,18 +235,23 @@ namespace FfmpegMediaPlatform
             else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) || RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
             {
                 Tools.Logger.VideoLog.LogDebugStatic($"FfmpegNativeLoader.EnsureRegistered: Bundled path not found, trying system paths...");
+                bool found = false;
 
                 foreach (var root in rootCandidates.Skip(1))
                 {
                     if (root == null) continue;
                     Tools.Logger.VideoLog.LogDebugStatic($"FfmpegNativeLoader.EnsureRegistered: Checking system path: {root}");
-                    if (Directory.Exists(root))
+                    // The folder can be there without FFmpeg in it, as /usr/lib64 is on Debian and Ubuntu.
+                    if (Directory.Exists(root) && Directory.EnumerateFiles(root, LibraryFile).Any())
                     {
                         ffmpeg.RootPath = root;
+                        found = true;
                         Tools.Logger.VideoLog.LogStatic($"FFmpeg native libraries loaded from system path: {root}");
                         break;
                     }
                 }
+                if (!found)
+                    Tools.Logger.VideoLog.LogStatic("FFmpeg 7 isn't installed, so recording, replays and live video won't work. Cameras still will, if another version is.", Tools.Logger.LogType.Error);
             }
             else
             {
