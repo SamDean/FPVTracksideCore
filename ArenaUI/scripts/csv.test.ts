@@ -16,6 +16,7 @@ test('commas and quotes stay inside their cell, and other separators become spac
 test('a name that looks like a formula is only text', () => {
   assert.equal(line('=1+1', '+SUM(A1)', '-Ace-', '@me', '\tx', '-'), '\'=1+1,\'+SUM(A1),\'-Ace-,\'@me, x,\'-')
   assert.equal(line('\r=1'), '\' =1')
+  assert.equal(line('＝1+1', '＠me'), '\'＝1+1,\'＠me')
   assert.equal(line('=HYPERLINK("http://x","y")'), '"\'=HYPERLINK(""http://x"",""y"")"')
   assert.equal(line('-1+cmd', '-1.2.3', '-1\n'), '\'-1+cmd,\'-1.2.3,\'-1 ')
 })
