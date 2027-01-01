@@ -140,6 +140,25 @@ namespace UI.Tests
         }
 
         [Fact]
+        public async Task OtherWebsitesCannotFrameThePagesThatChangeThings()
+        {
+            using var server = new EventWebServer(Path.Combine(data.FullName, "events"), null, new Opener());
+            server.Url = "http://localhost:" + FreePort() + "/";
+            Assert.True(server.Start());
+            using var http = new HttpClient { BaseAddress = new Uri(server.Url), Timeout = TimeSpan.FromSeconds(10) };
+            for (int i = 0; !server.Listening && i < 50; i++)
+                await Task.Delay(100);
+
+            foreach (string page in new[] { "arena/", "Arena/rounds", "seeder/", "api/v1/docs" })
+            {
+                using var response = await http.GetAsync(page);
+                Assert.Equal("SAMEORIGIN", Assert.Single(response.Headers.GetValues("X-Frame-Options")));
+            }
+            using var results = await http.GetAsync("");
+            Assert.False(results.Headers.Contains("X-Frame-Options"));
+        }
+
+        [Fact]
         public async Task OnlyServesWebFilesAndEventFiles()
         {
             const string secret = "not for the web";

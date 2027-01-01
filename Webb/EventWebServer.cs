@@ -258,6 +258,8 @@ namespace Webb
             output.Close();
         }
 
+        private static readonly string[] controlPages = { Arena.ArenaUi.Prefix, Seeder.SeederUi.Prefix, "api" };
+
         private byte[] Response(HttpListenerContext context)
         {
             string path = Uri.UnescapeDataString(context.Request.Url.AbsolutePath);
@@ -280,6 +282,14 @@ namespace Webb
                 // CORS preflight: the headers were added in HandleRequest.
                 context.Response.StatusCode = 204;
                 return new byte[0];
+            }
+
+            // These pages can change things, and this PC doesn't have to sign in, so another website
+            // mustn't be able to hide them in a frame and borrow someone's click.
+            if (requestPath.Length > 0 && controlPages.Contains(requestPath[0], StringComparer.OrdinalIgnoreCase))
+            {
+                context.Response.AddHeader("X-Frame-Options", "SAMEORIGIN");
+                context.Response.AddHeader("Content-Security-Policy", "frame-ancestors 'self'");
             }
 
             byte[] apiResponse;

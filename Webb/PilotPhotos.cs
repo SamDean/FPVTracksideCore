@@ -25,12 +25,17 @@ namespace Webb
             return types[file.Extension].StartsWith("video/");
         }
 
-        // Null when the pilot has none, it's missing, or browsers can't show it (WMV, MKV).
+        // Null when the pilot has none, it's missing, browsers can't show it (WMV, MKV), or it's
+        // outside FPVTrackside's folder: an imported event can carry any path.
         public static FileInfo Find(Pilot pilot)
         {
-            if (string.IsNullOrEmpty(pilot?.PhotoPath) || !types.ContainsKey(Path.GetExtension(pilot.PhotoPath)))
+            if (string.IsNullOrEmpty(pilot?.PhotoPath) || pilot.PhotoPath.Contains('\0') || !types.ContainsKey(Path.GetExtension(pilot.PhotoPath)))
                 return null;
-            FileInfo file = new FileInfo(IOTools.ResolveFromWorkingDirectory(pilot.PhotoPath));
+            string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(IOTools.ResolveFromWorkingDirectory("."))) + Path.DirectorySeparatorChar;
+            string path = Path.GetFullPath(IOTools.ResolveFromWorkingDirectory(pilot.PhotoPath));
+            if (!path.StartsWith(root, StringComparison.Ordinal))
+                return null;
+            FileInfo file = new FileInfo(path);
             return file.Exists ? file : null;
         }
 

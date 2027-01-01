@@ -51,6 +51,20 @@ namespace UI.Tests
                 Assert.Null(PilotPhotos.Find(With("pilots/a.mkv")));
                 Assert.Null(PilotPhotos.Find(With("pilots/a.json")));
                 Assert.Null(PilotPhotos.Find(With("pilots/gone.png")));
+                Assert.NotNull(PilotPhotos.Find(With(Path.Combine(data.FullName, "pilots", "a.JPG"))));
+                DirectoryInfo beside = Directory.CreateDirectory(data.FullName + "-beside");
+                try
+                {
+                    File.WriteAllText(Path.Combine(beside.FullName, "b.png"), "x");
+                    Assert.Null(PilotPhotos.Find(With(Path.Combine(beside.FullName, "b.png"))));
+                    Assert.Null(PilotPhotos.Find(With("../" + beside.Name + "/b.png")));
+                    Assert.Null(PilotPhotos.Find(With("//elsewhere/share/b.png")));
+                }
+                finally
+                {
+                    beside.Delete(true);
+                }
+                Assert.Null(PilotPhotos.Find(With("pilots/\0a.png")));
                 Assert.Null(PilotPhotos.Find(With(null)));
                 Assert.Null(PilotPhotos.Find(null));
             }
