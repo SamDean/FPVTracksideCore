@@ -22,7 +22,7 @@ export function fadeTexture(from: number, to: number): CanvasTexture {
   return texture
 }
 
-function glowTexture(size: number, stops: [number, string][]): CanvasTexture {
+export function glowTexture(size: number, stops: [number, string][]): CanvasTexture {
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = size
   const c = canvas.getContext('2d')!
@@ -37,7 +37,7 @@ function glowTexture(size: number, stops: [number, string][]): CanvasTexture {
 }
 
 /** The same scatter every time, so the crowd doesn't reshuffle when the page is opened again. */
-function scatter(seed: number): () => number {
+export function scatter(seed: number): () => number {
   let state = seed
   return () => {
     state = (state * 1664525 + 1013904223) >>> 0
@@ -45,7 +45,7 @@ function scatter(seed: number): () => number {
   }
 }
 
-function addCrowd(scene: Scene): void {
+function addCrowd(scene: Scene): PointsMaterial {
   const next = scatter(4)
   const places: number[] = []
   const colors: number[] = []
@@ -62,9 +62,11 @@ function addCrowd(scene: Scene): void {
   const geometry = new BufferGeometry()
   geometry.setAttribute('position', new Float32BufferAttribute(places, 3))
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3))
-  scene.add(new Points(geometry, new PointsMaterial({
+  const material = new PointsMaterial({
     size: 0.34, map: glowTexture(32, [[0, '#ffffff'], [1, 'rgba(255, 255, 255, 0)']]), vertexColors: true, transparent: true, depthWrite: false, blending: AdditiveBlending, fog: false,
-  })))
+  })
+  scene.add(new Points(geometry, material))
+  return material
 }
 
 function addFloor(scene: Scene): void {
@@ -84,7 +86,7 @@ function addFloor(scene: Scene): void {
   }
 }
 
-function addTruss(scene: Scene): Group[] {
+function addTruss(scene: Scene): { beams: Group[], lights: MeshBasicMaterial[] } {
   const steel = new MeshBasicMaterial({ color: '#174452' })
   for (const y of [13.9, 14.4]) {
     const rail = new Mesh(new TorusGeometry(15, 0.06, 6, 90, Math.PI), steel)
@@ -98,11 +100,11 @@ function addTruss(scene: Scene): Group[] {
   const white = new MeshBasicMaterial({ color: '#ffffff', fog: false })
   const map = fadeTexture(0.75, 0)
   const light = (color: string): MeshBasicMaterial => new MeshBasicMaterial({
-    map, color, transparent: true, opacity: 0.17, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false,
+    map, color, transparent: true, opacity: 0.17, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false,
   })
   const cool = light('#cfeefa')
   const warm = light('#ff6a70')
-  return Array.from({ length: 9 }, (_, i) => {
+  const beams = Array.from({ length: 9 }, (_, i) => {
     const angle = -Math.PI * (i + 0.5) / 9
     const beam = new Group()
     beam.add(new Mesh(cone, i % 4 === 0 ? warm : cool), new Mesh(bulb, white))
@@ -110,16 +112,28 @@ function addTruss(scene: Scene): Group[] {
     scene.add(beam)
     return beam
   })
+  return { beams, lights: [cool, warm] }
 }
 
-/** Crowd, floor and lights. Returns what sways them, given the seconds they have been moving. */
-export function buildHall(scene: Scene): (seconds: number) => void {
+/** A colour the whole hall takes on for a moment, from 0 to 1. */
+export interface Mood { color: Color, level: number }
+
+const BEAM_LIGHT = 0.17
+
+/** Crowd, floor and lights. Returns what sways and colours them, given the seconds they have been moving. */
+export function buildHall(scene: Scene): (seconds: number, mood: Mood) => void {
   scene.background = new Color('#05161c')
   scene.fog = new Fog('#05161c', 26, 75)
-  addCrowd(scene)
+  const crowd = addCrowd(scene)
   addFloor(scene)
-  const beams = addTruss(scene)
-  return (seconds) => {
+  const { beams, lights } = addTruss(scene)
+  const usual = lights.map(light => light.color.clone())
+  return (seconds, mood) => {
+    lights.forEach((light, i) => {
+      light.color.copy(usual[i]!).lerp(mood.color, mood.level)
+      light.opacity = BEAM_LIGHT * (1 + 1.3 * mood.level)
+    })
+    crowd.color.setScalar(1 + 1.1 * mood.level)
     for (let i = 0; i < beams.length; i++) {
       beams[i]!.rotation.z = Math.sin(seconds * 0.35 + i * 1.3) * 0.28
       beams[i]!.rotation.x = 0.25 + Math.cos(seconds * 0.28 + i) * 0.2

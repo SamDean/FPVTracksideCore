@@ -1,8 +1,10 @@
 import { NIGHT, type Paint, PANEL, SOFT, write } from './arena-canvas.ts'
 import type { Frame } from './arena-photo.ts'
+import type { RaceSummary } from './api-types.ts'
 import type { Best, EventStory, PilotStory, RaceStory } from './meeting.ts'
 import { finishes } from './meeting.ts'
-import { formatLap } from './race-state.ts'
+import { paintPhoto, type PhotoUse } from './photo-store.ts'
+import { formatLap, type RaceView } from './race-state.ts'
 import { formatScale, formatValue, type Gap, gapBeside, noPlace, type Ranking, rankWords, type TrainingDay, type TrainingPilot } from './training.ts'
 
 // What the screens say on the Rounds, Results, Pilots and Training pages. All drawings are 768 by 432.
@@ -163,8 +165,7 @@ export function raceState(story: RaceStory): string {
 }
 
 /** Names in their colours, in as many columns as they need. */
-function lineUp(c: CanvasRenderingContext2D, story: RaceStory, top: number, bottom: number, facts: boolean): void {
-  const { pilots } = story.view
+function lineUp(c: CanvasRenderingContext2D, { pilots, mode }: RaceView, top: number, bottom: number, facts: { winning: string } | null, photos?: Map<string, PhotoUse>): void {
   const columns = pilots.length > 4 ? 2 : 1
   const rows = Math.ceil(pilots.length / columns)
   const gap = 6
@@ -178,27 +179,55 @@ function lineUp(c: CanvasRenderingContext2D, story: RaceStory, top: number, bott
     c.fillStyle = pilot.ink
     const size = Math.min(height * 0.72, columns === 1 ? 104 : 64)
     const line = y + height / 2 + size * 0.34
-    write(c, facts && story.view.mode !== 'practice' ? String(pilot.position) : pilot.channel.label, x + 14, line, 700, size, size * 1.2)
+    write(c, facts && mode !== 'practice' ? String(pilot.position) : pilot.channel.label, x + 14, line, 700, size, size * 1.2)
     c.textAlign = 'right'
-    const used = facts ? write(c, pilot.gapText === 'Leader' ? story.podium[0]?.time ?? '' : pilot.gapText, x + width - 14, line, 600, size * 0.84, width * 0.34) + 14 : 0
+    const use = photos?.get(pilot.id)
+    const face = use?.loaded ? Math.min(height, width * 0.3) : 0
+    if (use?.loaded) paintPhoto(c, use.loaded, use.photo, { x: x + width - face, y, width: face, height })
+    const used = face || !facts ? face : write(c, pilot.gapText === 'Leader' ? facts.winning : pilot.gapText, x + width - 14, line, 600, size * 0.84, width * 0.34) + 14
     c.textAlign = 'left'
     write(c, pilot.name, x + 24 + size * 1.2, line, 600, size, width - 40 - size * 1.2 - used, size * 0.5)
   })
 }
 
 /** The race on the big screen: who flies, or how they finished. */
-export function raceScreen(story: RaceStory): Drawing {
+export function raceScreen(story: RaceStory, state = raceState(story)): Drawing {
   const finished = story.race.state === 'finished' && story.flown
   return {
-    key: `race|${story.name}|${raceState(story)}|${story.view.pilots.map(pilot => `${pilot.position}${pilot.name}${pilot.gapText}${pilot.color}${pilot.channel.label}`).join()}|${story.podium[0]?.time}`,
+    key: `race|${story.name}|${state}|${story.view.pilots.map(pilot => `${pilot.position}${pilot.name}${pilot.gapText}${pilot.color}${pilot.channel.label}`).join()}|${story.podium[0]?.time}`,
     paint(c) {
       sheet(c, PANEL)
       c.fillStyle = '#ffffff'
       const used = write(c, story.name, 26, 70, 700, 68, 470)
       c.fillStyle = story.race.state === 'running' ? '#ff8a8f' : SOFT
-      right(c, raceState(story), 68, 600, 46, WIDTH - used - 90)
-      if (story.view.pilots.length) lineUp(c, story, 94, 412, finished)
+      right(c, state, 68, 600, 46, WIDTH - used - 90)
+      if (story.view.pilots.length) lineUp(c, story.view, 94, 412, finished ? { winning: story.podium[0]?.time ?? '' } : null)
       else write(c, 'No pilots yet', 26, 190, 600, 76, WIDTH - 52)
+    },
+  }
+}
+
+/** Who is up, with their photos once those have loaded, and who should get ready. */
+export function lineUpScreen(name: string, state: string, view: RaceView, next: RaceSummary | null, photos: Map<string, PhotoUse>): Drawing {
+  const after = next?.pilots.map(pilot => pilot.name).join(', ')
+  return {
+    key: `up|${name}|${state}|${view.pilots.map(pilot => `${pilot.name}${pilot.color}${pilot.channel.label}${photos.get(pilot.id)?.loaded ? photos.get(pilot.id)!.photo.url : ''}`).join()}|${next?.name}|${after}`,
+    paint(c) {
+      sheet(c, PANEL)
+      c.fillStyle = '#ffffff'
+      const used = write(c, name, 26, 66, 700, 64, 470)
+      c.fillStyle = '#ff8a8f'
+      right(c, state, 64, 600, 50, WIDTH - used - 90)
+      lineUp(c, view, 86, after ? 348 : 412, null, photos)
+      if (!after) return
+      c.fillStyle = 'rgba(5, 22, 28, 0.86)'
+      c.fillRect(0, 358, WIDTH, HEIGHT - 358)
+      c.fillStyle = SOFT
+      const label = write(c, 'Up next', 26, 408, 600, 44, 200) + 44
+      c.fillStyle = '#ffffff'
+      const names = next!.pilots.map(pilot => pilot.name)
+      const lines = names.length > 4 ? [names.slice(0, Math.ceil(names.length / 2)), names.slice(Math.ceil(names.length / 2))] : [names]
+      lines.forEach((line, i) => write(c, line.join(', '), label, lines.length === 1 ? 408 : 390 + i * 33, 600, lines.length === 1 ? 46 : 33, WIDTH - label - 26, 22))
     },
   }
 }
@@ -229,7 +258,7 @@ export function raceCard(story: RaceStory): Drawing {
         if (fastest) write(c, formatLap(fastest.ms), 34, 392, 600, 78, WIDTH - 68)
         return
       }
-      if (names.length) lineUp(c, story, 124, 408, false)
+      if (names.length) lineUp(c, story.view, 124, 408, null)
       else write(c, 'No pilots yet', 34, 220, 600, 76, WIDTH - 68)
     },
   }

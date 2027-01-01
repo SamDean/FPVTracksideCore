@@ -3,6 +3,8 @@ import type { FloorGroup } from './arena-bars.ts'
 import type { Frame } from './arena-photo.ts'
 import type { PodiumStep } from './arena-podium.ts'
 import type { Slot } from './arena-layout.ts'
+import type { Start } from './arena-start.ts'
+import type { Moment } from './moments.ts'
 import type { RaceView } from './race-state.ts'
 
 /** Where the camera stands and looks, in the arena's units. */
@@ -56,4 +58,9 @@ export interface LiveShow {
   floor?: FloorGroup[]
   /** Names on the floor besides those on the screens. */
   text?: string
+  /** What has just happened, the most important first. */
+  moments?: Moment[]
+  start?: Start
+  /** On the big screen in place of a pilot, while nobody is racing. */
+  card?: Card | null
 }

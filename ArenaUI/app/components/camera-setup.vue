@@ -93,7 +93,7 @@ async function look(): Promise<void> {
   looking.value = true
   lookProblem.value = null
   try {
-    found.value = await quietly(() => api.get<ListItem[]>('settings-lists/cameras/available', undefined, ASK_MS))
+    found.value = await quietly(() => api.get<ListItem[]>('settings-lists/cameras/available', ASK_MS))
   }
   catch (error) {
     lookProblem.value = error instanceof ApiError ? error.message : String(error)

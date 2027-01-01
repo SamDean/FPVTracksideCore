@@ -1,5 +1,5 @@
 import { BoxGeometry, BufferAttribute, Float32BufferAttribute, type Material, Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Texture } from 'three'
-import { fadeTexture } from './arena-hall.ts'
+import { fadeTexture, glowTexture } from './arena-hall.ts'
 
 // The few shapes everything in the arena is made of. Made once and shared.
 
@@ -7,6 +7,8 @@ export const WIDTH = 4.2
 export const HEIGHT = WIDTH * 9 / 16
 export const TILE = 0.44
 export const REFLECTION = 0.16
+/** The camera layer everything mirrored in the floor is on, so a slow computer can do without. */
+export const REFLECTED = 1
 export const BEND = 10.5
 const STRIP = 0.44
 
@@ -58,6 +60,9 @@ export interface Shapes {
   /** For a photo: fades out on the left and below. Cloned, as each lies somewhere else. */
   photo: PlaneGeometry
   fade: Texture
+  /** Light behind a screen. */
+  halo: PlaneGeometry
+  glow: Texture
   empty: MeshBasicMaterial
 }
 
@@ -73,6 +78,8 @@ export function createShapes(): Shapes {
     name,
     photo: photoGeometry(),
     fade: fadeTexture(1, 0.35),
+    halo: new PlaneGeometry(WIDTH * 1.75, HEIGHT * 1.9),
+    glow: glowTexture(256, [[0, '#ffffff'], [0.45, 'rgba(255, 255, 255, 0.75)'], [1, 'rgba(255, 255, 255, 0)']]),
     empty: new MeshBasicMaterial({ color: '#2a6475', transparent: true, depthWrite: false, fog: false }),
   }
 }

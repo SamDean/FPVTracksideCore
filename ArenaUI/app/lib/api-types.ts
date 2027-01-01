@@ -177,6 +177,12 @@ export interface RaceControl {
   canStart: boolean
   raceControlEnabled: boolean
   elapsedSeconds: number
+  /** How long the current race has been stopped in all, once it was resumed. */
+  pausedSeconds: number
+  /** Pilots who are out of the current race. */
+  crashedOut: string[]
+  /** Why the last start came to nothing after the countdown had begun. */
+  startProblem: string | null
   currentRace: RaceSummary | null
   nextRace: RaceSummary | null
 }

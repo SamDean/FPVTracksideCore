@@ -2,7 +2,7 @@ import { DoubleSide, Group, type Material, Mesh, MeshBasicMaterial, type Object3
 import { DrawnTexture, drawFloorName } from './arena-canvas.ts'
 import { FLOOR } from './arena-hall.ts'
 import { firstTileLap, groupScale, groupX, MAX_TILES, tilePitch } from './arena-layout.ts'
-import { disposeMaterials, REFLECTION, type Shapes, TILE } from './arena-shapes.ts'
+import { disposeMaterials, REFLECTED, REFLECTION, type Shapes, TILE } from './arena-shapes.ts'
 import { type LapColumn, lapFill, type PilotState } from './race-state.ts'
 
 const TILES_Z = -0.6
@@ -15,6 +15,9 @@ export class LapGroup {
   fresh = true
   /** Columns rise from the floor the first time, instead of standing there already. */
   rises = false
+  /** A lap to make a fuss of, and how much is left of it, from 1 to 0. */
+  cheered: number | null = null
+  cheer = 0
   private readonly columns: Column[] = []
   private readonly label = new DrawnTexture(1024, 256)
   private readonly bar: MeshBasicMaterial
@@ -28,7 +31,7 @@ export class LapGroup {
     const solid = { map: shapes.fade, vertexColors: true, transparent: true, fog: false }
     this.bar = new MeshBasicMaterial(solid)
     this.barFastest = new MeshBasicMaterial(solid)
-    this.ghost = new MeshBasicMaterial({ ...solid, opacity: REFLECTION, depthWrite: false, side: DoubleSide })
+    this.ghost = new MeshBasicMaterial({ ...solid, opacity: REFLECTION, depthWrite: false, side: DoubleSide, forceSinglePass: true })
     this.ghostFastest = this.ghost.clone()
     const flat = (geometry: PlaneGeometry, material: Material, order: number): Mesh => {
       const mesh = new Mesh(geometry, material)
@@ -46,6 +49,7 @@ export class LapGroup {
       const ghost = new Mesh(shapes.column, this.ghost)
       bar.position.set(0, FLOOR + 0.03, TILES_Z)
       ghost.position.copy(bar.position)
+      ghost.layers.set(REFLECTED)
       this.group.add(bar, ghost)
       this.columns.push({ lap: 0, x: 0, height: 0, bar, ghost, tile, fill })
     }
@@ -65,7 +69,7 @@ export class LapGroup {
 
   show(pilot: PilotState): void {
     drawFloorName(this.label, pilot)
-    this.bar.opacity = this.barFastest.opacity = pilot.out ? 0.4 : 0.92
+    this.bar.opacity = this.barFastest.opacity = pilot.out || pilot.crashed ? 0.4 : 0.92
   }
 
   /** Puts the diamond on the fastest lap's column, and returns whether it is this pilot's. White alone could be a pilot's colour. */
@@ -112,7 +116,8 @@ export class LapGroup {
       column.bar.visible = column.ghost.visible = standing
       if (!standing) continue
       column.bar.position.x = column.ghost.position.x = column.x
-      column.bar.scale.set(width, column.height, 1)
+      const pop = lap === this.cheered ? Math.max(0, this.cheer) : 0
+      column.bar.scale.set(width * (1 + 0.3 * pop), column.height * (1 + 0.25 * pop), 1 + 0.3 * pop)
       column.ghost.scale.set(width, -column.height, 1)
       column.bar.material = done?.fastest ? this.barFastest : this.bar
       column.ghost.material = done?.fastest ? this.ghostFastest : this.ghost

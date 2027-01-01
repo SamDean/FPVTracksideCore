@@ -3,7 +3,7 @@ import type { PilotPhoto } from './api-types.ts'
 import { DrawnTexture, write } from './arena-canvas.ts'
 import { FLOOR } from './arena-hall.ts'
 import { PhotoFace } from './arena-photo.ts'
-import { REFLECTION, type Shapes } from './arena-shapes.ts'
+import { REFLECTED, REFLECTION, type Shapes } from './arena-shapes.ts'
 
 export interface PodiumStep {
   id: string
@@ -104,7 +104,7 @@ export class Podium {
     const body: MeshBasicMaterial[] = []
     const copies = [false, true].map((ghost) => {
       const group = new Group()
-      const look = { fog: false, transparent: ghost, opacity: ghost ? REFLECTION : 1, depthWrite: !ghost, side: DoubleSide }
+      const look = { fog: false, transparent: ghost, opacity: ghost ? REFLECTION : 1, depthWrite: !ghost, side: DoubleSide, forceSinglePass: true }
       const block = new Mesh(this.box, new MeshBasicMaterial({ ...look, vertexColors: true }))
       body.push(block.material)
       group.add(block, new Mesh(face, new MeshBasicMaterial({ ...look, map: text.texture })))
@@ -115,6 +115,7 @@ export class Podium {
     }) as [Group, Group]
     // The blocks are one unit high and stretched, so the photo is laid for the height it will have.
     const photo = new PhotoFace(copies, this.shapes, (x, y) => [(x / 760 - 0.5) * WIDTH, 1 - y / 200 / block.tall, DEPTH / 2 + 0.02])
+    copies[1].traverse(part => part.layers.set(REFLECTED))
     const block: Block = { group: copies[0], ghost: copies[1], face, text, photo, tall: FACE, body, shown: null, next: null, height: 0 }
     this.blocks.push(block)
   }

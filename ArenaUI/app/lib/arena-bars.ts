@@ -2,7 +2,7 @@ import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, PlaneGeomet
 import { DrawnTexture, NIGHT, SOFT, write } from './arena-canvas.ts'
 import { FLOOR } from './arena-hall.ts'
 import { layGroups } from './arena-layout.ts'
-import { REFLECTION, type Shapes, TILE } from './arena-shapes.ts'
+import { REFLECTED, REFLECTION, type Shapes, TILE } from './arena-shapes.ts'
 
 // Groups of columns along the floor: a pilot's laps race by race, or the event's races round by round.
 
@@ -108,6 +108,7 @@ export class FloorBars {
     solid.renderOrder = 4
     const ghost = new Mesh(this.shapes.column)
     ghost.position.y = FLOOR + 0.03
+    ghost.layers.set(REFLECTED)
     const mark = new Mesh(this.diamond, this.dark)
     mark.position.z = TILE / 2 + 0.01
     group.add(tile, solid, ghost, mark)
@@ -122,7 +123,7 @@ export class FloorBars {
     if (!ink) {
       const solid = new MeshBasicMaterial({ color, map: this.shapes.fade, vertexColors: true, transparent: true, opacity: 0.92, fog: false })
       const ghost = solid.clone()
-      Object.assign(ghost, { opacity: REFLECTION, depthWrite: false, side: DoubleSide })
+      Object.assign(ghost, { opacity: REFLECTION, depthWrite: false, side: DoubleSide, forceSinglePass: true })
       ink = { solid, ghost }
       this.inks.set(color, ink)
     }

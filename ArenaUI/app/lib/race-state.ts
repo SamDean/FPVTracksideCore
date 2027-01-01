@@ -38,6 +38,8 @@ export interface PilotState {
   finished: boolean
   /** Did not finish. Only known once the race has results. */
   out: boolean
+  /** Out of a race that is still being flown. They may come back. */
+  crashed?: boolean
   /** In training: a longer gap than this between passes is a change of pack, not a lap. */
   packMs?: number
 }
@@ -49,7 +51,13 @@ export interface RaceView {
   /** In display order. */
   pilots: PilotState[]
   fastest: { pilotId: string, name: string, ms: number } | null
+  /** The lap that ends the race for whoever flies it. Null when it is flown for time, or for the best lap. */
+  finishLap: number | null
+  /** The latest time someone else went to the front, at the crossing that proved it. */
+  lead: LeadChange | null
 }
+
+export interface LeadChange { pilotId: string, fromId: string, atMs: number }
 
 export interface RaceInput {
   race: Race
@@ -57,6 +65,7 @@ export interface RaceInput {
   channels: Channel[]
   channelColors: string[] | null
   ended: boolean
+  crashedOut?: string[]
 }
 
 export type Board =
@@ -121,6 +130,24 @@ export function columnHeight(ms: number, fastest: number, typical = fastest): nu
   return 1.15 - slow
 }
 
+/** Who led after each crossing of a race, in the order they were flown. The first to cross takes the lead from nobody. */
+function lastLeadChange(counted: Detection[]): LeadChange | null {
+  const latest = new Map<string, Detection>()
+  let leader: Detection | null = null
+  let change: LeadChange | null = null
+  for (const crossing of [...counted].sort((a, b) => a.raceTimeMs - b.raceTimeMs)) {
+    const before = latest.get(crossing.pilotId)
+    if (before && sector(before) >= sector(crossing)) continue
+    latest.set(crossing.pilotId, crossing)
+    if (leader && leader.pilotId !== crossing.pilotId) {
+      if (sector(crossing) <= sector(leader)) continue
+      change = { pilotId: crossing.pilotId, fromId: leader.pilotId, atMs: crossing.raceTimeMs }
+    }
+    leader = crossing
+  }
+  return change
+}
+
 export function bestRun(laps: Pick<Lap, 'lengthSeconds'>[], count: number): number {
   let best = Infinity
   for (let i = 0; i + count <= laps.length; i++) {
@@ -129,7 +156,7 @@ export function bestRun(laps: Pick<Lap, 'lengthSeconds'>[], count: number): numb
   return best
 }
 
-export function buildRaceView({ race, detections, channels, channelColors, ended }: RaceInput): RaceView {
+export function buildRaceView({ race, detections, channels, channelColors, ended, crashedOut = [] }: RaceInput): RaceView {
   const mode = modeOf(race.eventType)
   const colors = colorsByChannel(channels, channelColors)
   const lapLimited = race.eventType === 'Race' && race.targetLaps > 0
@@ -214,7 +241,7 @@ export function buildRaceView({ race, detections, channels, channelColors, ended
         height: columnHeight(lap.lengthSeconds * 1000, fastest!.ms, typical),
         fastest: lap.id === fastestLapId,
       })),
-      lapText: ended ? `${entry.laps.length} ${entry.laps.length === 1 ? 'lap' : 'laps'}` : limited ? `Lap ${Math.min(current, race.targetLaps)}/${race.targetLaps}` : `Lap ${current}`,
+      lapText: ended ? `${entry.laps.length} ${entry.laps.length === 1 ? 'lap' : 'laps'}` : limited ? finished ? 'Finished' : current === race.targetLaps && current > 1 ? 'Last lap' : `Lap ${Math.min(current, race.targetLaps)}/${race.targetLaps}` : `Lap ${current}`,
       gapText: gapText(entry, index),
       lastMs: lastLap ? lastLap.lengthSeconds * 1000 : null,
       bestMs: Number.isFinite(entry.bestMs) ? entry.bestMs : null,
@@ -222,10 +249,11 @@ export function buildRaceView({ race, detections, channels, channelColors, ended
       expectedLapMs: lastLap ? lastLap.lengthSeconds * 1000 : fastest?.ms ?? null,
       finished,
       out: entry.result?.dnf ?? false,
+      crashed: !finished && crashedOut.includes(entry.seat.pilotId),
     }
   })
 
-  return { raceId: race.id, mode, targetLaps: race.targetLaps, pilots, fastest }
+  return { raceId: race.id, mode, targetLaps: race.targetLaps, pilots, fastest, finishLap: lapLimited ? race.targetLaps : null, lead: mode === 'race' ? lastLeadChange(counted) : null }
 }
 
 /**
@@ -235,6 +263,7 @@ export function boardFor(pilot: PilotState, nowMs: number | null): Board {
   const last = pilot.laps.at(-1)
   if (pilot.out) return { kind: 'out', title: 'Did not finish' }
   if (nowMs === null) return { kind: 'waiting', title: 'Ready' }
+  if (pilot.crashed) return { kind: 'out', title: 'Crashed out' }
   if (pilot.packMs !== undefined) return trainingBoard(pilot, nowMs, pilot.packMs)
   if (last && nowMs - last.endMs < FLASH_MS && nowMs >= last.endMs) {
     return { kind: last.fastest ? 'fastest' : 'lap', title: last.fastest ? 'Fastest lap' : `Lap ${last.number}`, ms: last.ms }
@@ -253,7 +282,7 @@ function trainingBoard(pilot: PilotState, nowMs: number, packMs: number): Board 
 
 /** How full the tile for the lap in progress is. A clock, not a position on the course. */
 export function lapFill(pilot: PilotState, nowMs: number | null): number {
-  if (nowMs === null || pilot.lapStartMs === null || !pilot.expectedLapMs || pilot.out) return 0
+  if (nowMs === null || pilot.lapStartMs === null || !pilot.expectedLapMs || pilot.out || pilot.crashed) return 0
   return Math.min(1, Math.max(0, (nowMs - pilot.lapStartMs) / pilot.expectedLapMs))
 }
 

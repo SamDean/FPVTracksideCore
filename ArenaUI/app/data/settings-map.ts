@@ -334,12 +334,12 @@ export const GROUPS: Group[] = [
       {
         id: 'training',
         raceOnly: true,
-        name: 'Hands-free training',
-        text: 'Times for starting and ending training rounds by what the cameras see. This version of FPVTrackside doesn\'t act on them yet.',
+        name: 'Hands-free rounds',
+        text: 'Times for starting and ending rounds by what the cameras see. The Training page doesn\'t use them, and this version of FPVTrackside doesn\'t act on them yet.',
         options: [
           o('application.trainingRaceStartDelaySeconds', 'Wait for other pilots', 'How long after the first pilot is seen before the race starts.', { unit: 'seconds', advanced: rare, words: 'start delay training' }),
           o('application.trainingRaceCooldownSeconds', 'Rest between races', 'A new race can\'t start until this has passed.', { unit: 'seconds', advanced: rare, words: 'cooldown' }),
-          o('application.trainingMinRaceLengthSeconds', 'Shortest training race', 'It won\'t end sooner than this.', { unit: 'seconds', advanced: rare }),
+          o('application.trainingMinRaceLengthSeconds', 'Shortest race', 'It won\'t end sooner than this.', { unit: 'seconds', advanced: rare, words: 'training' }),
           o('application.trainingMotionDetectSeconds', 'Moving picture needed', 'How long a picture has to move before it counts as a pilot.', { unit: 'seconds', advanced: rare }),
           o('application.trainingStaticDetectSeconds', 'Static needed to finish', 'How long every picture has to be gone before the race ends.', { unit: 'seconds', advanced: rare }),
           o('application.trainingPilotCheckIntervalSeconds', 'Time between checks', 'How often FPVTrackside looks for pilots.', { unit: 'seconds', advanced: rare }),

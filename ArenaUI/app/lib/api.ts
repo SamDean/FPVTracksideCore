@@ -23,7 +23,7 @@ export function setToken(value: string | null): void {
   else sessionStorage.removeItem(TOKEN_KEY)
 }
 
-async function send(method: string, url: string, body?: unknown, onHeaders?: (headers: Headers) => void, timeoutMs = TIMEOUT_MS): Promise<unknown> {
+async function send(method: string, url: string, body?: unknown, timeoutMs = TIMEOUT_MS): Promise<unknown> {
   let response: Response
   try {
     response = await fetch(url, {
@@ -40,7 +40,6 @@ async function send(method: string, url: string, body?: unknown, onHeaders?: (he
   catch (error) {
     throw new ApiError(0, 'offline', `FPVTrackside isn't answering (${error instanceof Error ? error.message : String(error)})`)
   }
-  onHeaders?.(response.headers)
   const text = await response.text()
   let data: unknown
   try {
@@ -58,8 +57,8 @@ async function send(method: string, url: string, body?: unknown, onHeaders?: (he
 }
 
 export const api = {
-  get: async <T>(path: string, onHeaders?: (headers: Headers) => void, timeoutMs?: number): Promise<T> => await send('GET', `/api/v1/${path}`, undefined, onHeaders, timeoutMs) as T,
-  write: async <T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown = {}, timeoutMs?: number): Promise<T> => await send(method, `/api/v1/${path}`, body, undefined, timeoutMs) as T,
+  get: async <T>(path: string, timeoutMs?: number): Promise<T> => await send('GET', `/api/v1/${path}`, undefined, timeoutMs) as T,
+  write: async <T>(method: 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown = {}, timeoutMs?: number): Promise<T> => await send(method, `/api/v1/${path}`, body, timeoutMs) as T,
   /** The event file the results page reads. The only place the app publishes its channel colours. */
   channelColors: async (eventId: string): Promise<string[] | null> => {
     const file = await send('GET', `/events/${eventId}/Event.json`) as { ChannelColors: string[] | null }[]

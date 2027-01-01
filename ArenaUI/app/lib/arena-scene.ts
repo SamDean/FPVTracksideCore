@@ -1,21 +1,26 @@
 import {
-  type BufferGeometry, CircleGeometry, DoubleSide, type Group, Mesh, MeshBasicMaterial, NoToneMapping, type Object3D, PerspectiveCamera, Points, Raycaster, Scene,
+  type BufferGeometry, CircleGeometry, Color, DoubleSide, type Group, Mesh, MeshBasicMaterial, NoToneMapping, type Object3D, PerspectiveCamera, Points, Raycaster, Scene,
   SRGBColorSpace, Vector2, Vector3, VideoTexture, WebGLRenderer,
 } from 'three'
 import type { VideoFeed } from '../composables/use-video.ts'
 import type { PilotPhoto } from './api-types.ts'
 import { FloorBars } from './arena-bars.ts'
 import { loadArenaFont } from './arena-canvas.ts'
-import { buildHall } from './arena-hall.ts'
+import { Confetti } from './arena-confetti.ts'
+import { buildHall, type Mood } from './arena-hall.ts'
 import { LapGroup } from './arena-laps.ts'
 import { MAX_SCREENS, MAX_TILES, placePanel, tilesPerPilot } from './arena-layout.ts'
+import { keepPace, newPace, PACE_LEVELS } from './arena-pace.ts'
 import { Panel } from './arena-panel.ts'
 import { Podium } from './arena-podium.ts'
-import { createShapes, type Shapes } from './arena-shapes.ts'
+import { createShapes, REFLECTED, type Shapes } from './arena-shapes.ts'
 import { type Card, type LiveShow, type Pose, POSES, type Show } from './arena-show.ts'
+import { StartLights } from './arena-start.ts'
+import type { Moment } from './moments.ts'
 import { arrangeScreens, type Featured, featuredPilot, holdFeatured, type RaceView } from './race-state.ts'
 
 const BOARDS_EVERY_MS = 50
+const HALL_LIT_MS = 3500
 /** New screens drawn in one frame, so a wall of forty doesn't stop the arena while it is made. */
 const CARDS_PER_FRAME = 3
 
@@ -24,7 +29,11 @@ export class ArenaScene {
   private readonly renderer: WebGLRenderer
   private readonly scene = new Scene()
   private readonly camera = new PerspectiveCamera(46, 16 / 9, 0.1, 200)
-  private readonly swing: (seconds: number) => void
+  private readonly swing: (seconds: number, mood: Mood) => void
+  private readonly mood: Mood = { color: new Color(), level: 0 }
+  private readonly lights = new StartLights()
+  private readonly confetti = new Confetti()
+  private readonly pace = newPace()
   private readonly shapes: Shapes
   private readonly mark: Mesh
   private readonly panels = new Map<string, Panel>()
@@ -58,11 +67,15 @@ export class ArenaScene {
   private seconds = 0
   private lastFrame = 0
   private boardsAt = -Infinity
+  /** The moment the hall is lit for, and since when. */
+  private celebrated = ''
+  private celebratedAt = -Infinity
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly videoFor: (channelId: string) => VideoFeed | null, private readonly photoOf: (pilotId: string) => PilotPhoto | null) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' })
     this.renderer.toneMapping = NoToneMapping
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5))
+    this.camera.layers.enable(REFLECTED)
+    this.sharpen()
     this.swing = buildHall(this.scene)
     this.shapes = createShapes()
     this.bars = new FloorBars(this.shapes)
@@ -79,7 +92,7 @@ export class ArenaScene {
       this.scene.add(face)
     }
     this.scene.add(this.spares.panel.group, this.spares.panel.ghost, this.spares.group.group)
-    this.scene.add(this.bars.group, this.podium.group)
+    this.scene.add(this.bars.group, this.podium.group, this.lights.group, this.confetti.points)
     this.mark = new Mesh(new CircleGeometry(0.12, 4), new MeshBasicMaterial({ color: '#05161c', fog: false }))
     this.scene.add(this.mark)
     this.warmUp()
@@ -99,6 +112,7 @@ export class ArenaScene {
     const arriving = !!this.show
     const changed = live.view?.raceId !== this.view?.raceId || arriving
     this.live = live
+    if (changed) this.places = []
     if (arriving) {
       this.show = null
       this.podium.show([])
@@ -108,9 +122,12 @@ export class ArenaScene {
     this.pose = POSES.live
     this.view = live.view
     const ids = new Set(live.view?.pilots.map(pilot => pilot.id))
+    if (live.card) ids.add(live.card.id)
+    this.lights.show(live.start ?? null)
     // A new race is simply there. Coming from another page, pilots already on a screen glide to their place.
     this.keepPanels(arriving || !changed ? ids : new Set(), !arriving)
     this.keepGroups(!live.floor && (arriving || !changed) ? ids : new Set(), !arriving)
+    if (live.card) this.panelFor(live.card.id).panel.highlight(false, live.card.color)
     for (const pilot of live.view?.pilots ?? []) {
       const { panel, isNew } = this.panelFor(pilot.id)
       if (isNew) panel.arrives = arriving && this.motion
@@ -119,13 +136,15 @@ export class ArenaScene {
     }
     this.tiles = live.view ? tilesPerPilot(live.view) : MAX_TILES
     this.boardsAt = -Infinity
-    this.useFont((live.text ?? '') + (live.view?.pilots.map(pilot => pilot.name).join('') ?? ''))
+    this.useFont((live.card?.key ?? '') + (live.text ?? '') + (live.view?.pilots.map(pilot => pilot.name).join('') ?? ''))
   }
 
   /** Every other page. */
   setShow(show: Show): void {
     this.live = null
     this.show = show
+    this.lights.show(null)
+    this.celebratedAt = -Infinity
     this.pose = show.pose
     this.view = show.laps
     this.keepPanels(new Set(show.cards.map(card => card.id)), false)
@@ -166,6 +185,7 @@ export class ArenaScene {
     this.spares.group.dispose()
     this.bars.dispose()
     this.podium.dispose()
+    this.lights.dispose()
     for (const texture of this.videoTextures.values()) texture.dispose()
     this.scene.traverse((part) => {
       if (!(part instanceof Mesh || part instanceof Points)) return
@@ -259,6 +279,7 @@ export class ArenaScene {
         for (const group of this.groups.values()) group.forgetText()
         this.bars.forgetText()
         this.podium.forgetText()
+        this.lights.forgetText()
         this.boardsAt = -Infinity
         this.cardsToDraw = true
         if (this.show) this.showFloor(this.show)
@@ -351,31 +372,49 @@ export class ArenaScene {
     return texture
   }
 
-  /** Text, and who is on which screen. Times show tenths, so this needn't run every frame. */
   private featured: Featured = { id: null, since: -Infinity }
-  /** Whose screen is where in training, the big one first. */
+  /** Whose screen is where, the big one first. */
   private places: string[] = []
+  private pinned: string | null = null
 
-  private updateScreens({ pinned, waiting }: LiveShow, view: RaceView, now: number | null): void {
+  /** Text, and who is on which screen. Times show tenths, so this needn't run every frame. */
+  private updateScreens({ pinned, waiting, card, moments = [] }: LiveShow, view: RaceView, now: number | null): void {
     let featured = featuredPilot(view, now, pinned)
     const training = view.pilots[0]?.packMs !== undefined
     if (training) {
       this.featured = featured === pinned ? { id: pinned, since: performance.now() } : holdFeatured(featured, this.featured, view, performance.now())
       featured = this.featured.id
-      const before = this.places[0]
-      this.places = arrangeScreens(this.places, view.pilots.map(({ id }) => id), featured)
-      // People watch this all day, so the picture changes at once instead of flying across the others.
-      if (before && before !== featured) for (const id of [before, featured]) this.panels.get(id ?? '')?.cut()
     }
-    let place = 1
+    const big = card?.id ?? featured
+    const before = this.places[0]
+    this.places = arrangeScreens(this.places, [...card ? [card.id] : [], ...view.pilots.map(({ id }) => id)], big)
+    // The picture changes at once instead of flying across the others. Only someone's own click lets it fly.
+    if (before && before !== big && (training || pinned === this.pinned)) {
+      const swapped = this.panels.has(before) && !card
+      for (const [id, panel] of this.panels) if (!swapped || id === before || id === big) panel.cut()
+    }
+    this.pinned = pinned
+    if (card) {
+      const panel = this.panels.get(card.id)!
+      placePanel(panel.slot, 0, this.places.length)
+      panel.card(card.key, card.detail, card.paint, null, null)
+    }
     for (const pilot of view.pilots) {
       const panel = this.panels.get(pilot.id)!
-      placePanel(panel.slot, training ? this.places.indexOf(pilot.id) : pilot.id === featured ? 0 : place++, view.pilots.length)
+      const moment = moments.find(({ pilotId }) => pilotId === pilot.id) ?? null
+      placePanel(panel.slot, this.places.indexOf(pilot.id), this.places.length)
       if (panel.arrives) panel.enter()
-      panel.size = pilot.id === featured ? 'big' : panel.slot.scale < 0.9 ? 'small' : 'row'
-      panel.show(pilot, now, waiting, this.videoFor(pilot.channel.id), this.textureOf, this.photoOf(pilot.id))
-      this.groups.get(pilot.id)?.show(pilot)
+      panel.size = pilot.id === big ? 'big' : panel.slot.scale < 0.9 ? 'small' : 'row'
+      panel.show(pilot, now, waiting, this.videoFor(pilot.channel.id), this.textureOf, this.photoOf(pilot.id), moment)
+      const group = this.groups.get(pilot.id)
+      if (!group) continue
+      group.show(pilot)
+      if (group.cheered !== (moment?.lap ?? null)) {
+        group.cheered = moment?.lap ?? null
+        group.cheer = 1
+      }
     }
+    this.celebrate(moments[0], view)
     for (const [element, texture] of this.videoTextures) {
       if (element.srcObject) continue
       texture.dispose()
@@ -383,11 +422,40 @@ export class ArenaScene {
     }
   }
 
+  /** Lights the hall in the pilot's colour, and throws confetti for a winner. */
+  private celebrate(moment: Moment | undefined, view: RaceView): void {
+    const key = moment && moment.kind !== 'passed' ? `${view.raceId}${moment.kind}${moment.pilotId}${moment.atMs}` : ''
+    if (key === this.celebrated) return
+    this.celebrated = key
+    if (!moment || !key) return
+    const color = view.pilots.find(({ id }) => id === moment.pilotId)!.color
+    this.mood.color.set(color)
+    this.celebratedAt = performance.now()
+    if (moment.kind === 'win' && this.motion) this.confetti.burst(color)
+  }
+
+  private moodNow(): Mood {
+    const { mood } = this
+    const start = this.live?.start
+    if (start) mood.color.set(start === 'go' ? '#2fe07c' : '#ff2d37')
+    mood.level = !this.motion ? 0 : start ? 0.9 : Math.max(0, 1 - (performance.now() - this.celebratedAt) / HALL_LIT_MS) * 0.9
+    return mood
+  }
+
+  private sharpen(): void {
+    const { sharpness, reflections } = PACE_LEVELS[this.pace.level]!
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5) * sharpness)
+    if (reflections) this.camera.layers.enable(REFLECTED)
+    else this.camera.layers.disable(REFLECTED)
+  }
+
   private readonly frame = (time: number): void => {
+    if (this.placed && keepPace(this.pace, time - this.lastFrame)) this.sharpen()
     const delta = Math.min(0.1, Math.max(0, (time - this.lastFrame) / 1000))
     this.lastFrame = time
     if (this.motion) this.seconds += delta
-    this.swing(this.seconds)
+    this.swing(this.seconds, this.moodNow())
+    this.confetti.fall(delta, this.motion)
 
     const ease = this.motion ? 1 - Math.exp(-4 * delta) : 1
     const { live, show, view } = this
@@ -399,12 +467,14 @@ export class ArenaScene {
         this.updateScreens(live, view, now)
       }
       if (show && this.cardsToDraw) this.drawCards(show.cards)
-      for (const panel of this.panels.values()) panel.glide(ease)
+      for (const panel of this.panels.values()) panel.glide(ease, this.motion)
+      this.lights.glide(ease)
       for (let i = 0; view && i < view.pilots.length; i++) {
         const pilot = view.pilots[i]!
         const group = this.groups.get(pilot.id)
         if (!group) continue
         if (show) group.show(pilot)
+        group.cheer = this.motion ? group.cheer - delta / 1.6 : 0
         if (group.glide(pilot, i, view.pilots.length, this.tiles, now, ease, this.mark)) marked = true
       }
       this.bars.glide(ease)

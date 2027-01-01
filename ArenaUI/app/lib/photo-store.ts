@@ -1,6 +1,7 @@
 import { type Texture, SRGBColorSpace, Texture as ImageTexture, VideoTexture } from 'three'
 import type { Crop } from '../composables/use-video.ts'
 import type { PilotPhoto } from './api-types.ts'
+import { photoCrop } from './arena-layout.ts'
 
 // Pilot photos and clips: each is read once, kept small, shared by every screen that shows it, and
 // let go when none does.
@@ -163,6 +164,17 @@ export function movePhotos(on: boolean): void {
 /** Only clips are stored the way the camera saw them. */
 export function turned({ video, flipped, mirrored }: PilotPhoto): { flipped: boolean, mirrored: boolean } {
   return { flipped: video && flipped, mirrored: video && mirrored }
+}
+
+/** A still of a pilot, somewhere on a drawing. */
+export function paintPhoto(c: CanvasRenderingContext2D, { source, width, height }: LoadedPhoto, photo: PilotPhoto, at: { x: number, y: number, width: number, height: number }): void {
+  const { flipped, mirrored } = turned(photo)
+  const crop = photoCrop(width / height, at.width / at.height)
+  c.save()
+  c.translate(at.x + (mirrored ? at.width : 0), at.y + (flipped ? at.height : 0))
+  c.scale(mirrored ? -1 : 1, flipped ? -1 : 1)
+  c.drawImage(source, crop.x * width, crop.y * height, crop.width * width, crop.height * height, 0, 0, at.width, at.height)
+  c.restore()
 }
 
 export function drawPhoto(canvas: HTMLCanvasElement, { source }: LoadedPhoto, crop: Crop, photo: PilotPhoto): void {

@@ -165,6 +165,9 @@ const waiting = computed(() => problem.value ?? 'Reading the day')
 <template>
   <ArenaPage :arena="arena">
     <template #actions>
+      <UButton v-if="arena && !picked && canControl && !asked && pilots.length" size="xl" color="neutral" variant="subtle" @click="form = 'join'">
+        Add a pilot
+      </UButton>
       <UButton v-if="arena && picked" size="xl" color="neutral" variant="subtle" @click="open(null)">
         {{ live ? 'Back to who is flying' : 'Show the leader' }}
       </UButton>

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import type { Card } from '~/lib/arena-show'
+import type { Start } from '~/lib/arena-start'
+import type { Moment } from '~/lib/moments'
 import { formatClock, formatLap, type RaceView } from '~/lib/race-state'
 
 // A race as the arena shows it, live or replayed: the scene with its clock and order list,
@@ -15,17 +18,25 @@ const props = defineProps<{
   timeLeft?: () => string
   /** Height in pixels of whatever the page keeps below the arena. */
   inset?: number
+  /** Live only: what just happened, the start lights, and what the big screen shows between races. */
+  moments?: Moment[]
+  start?: Start
+  card?: Card | null
+  /** Who flies after this race, for the plain list. The arena has it on the big screen. */
+  next?: string
 }>()
+const said = computed(() => props.moments?.find(moment => moment.says)?.says)
 const pinned = ref<string | null>(null)
 
 watch(() => props.view?.raceId, () => pinned.value = null)
 
 function pick(pilotId: string): void {
+  if (pilotId === props.card?.id) return
   pinned.value = pinned.value === pilotId ? null : pilotId
 }
 
 useArena(() => props.arena
-  ? { inset: props.inset, live: { view: props.view, clock: props.boards, pinned: pinned.value, waiting: props.waiting, onPick: pick } }
+  ? { inset: props.inset, live: { view: props.view, clock: props.boards, pinned: pinned.value, waiting: props.waiting, onPick: pick, moments: props.moments, start: props.start, card: pinned.value ? null : props.card } }
   : null)
 </script>
 
@@ -42,13 +53,19 @@ useArena(() => props.arena
         <p v-if="view?.fastest" class="fastest">
           Fastest lap <b><span aria-hidden="true">◆ </span>{{ formatLap(view.fastest.ms) }}</b> {{ view.fastest.name }}
         </p>
+        <p v-if="moments" role="status" class="said" :class="{ long: (said?.length ?? 0) > 44 }">
+          {{ said }}
+        </p>
       </div>
+      <p v-if="next && !arena" class="text-xl">
+        <span class="text-toned">Up next</span> {{ next }}
+      </p>
       <div v-if="$slots.default" class="notice" :class="{ centre: !view?.pilots.length }">
         <slot />
       </div>
       <template v-if="view?.pilots.length">
-        <OrderList v-if="arena" class="list" :view="view" :pinned="pinned" @pick="pick" />
-        <RaceList v-else :view="view" :clock="boards" :waiting="waiting" />
+        <OrderList v-if="arena" class="list" :view="view" :pinned="pinned" :moments="moments" @pick="pick" />
+        <RaceList v-else :view="view" :clock="boards" :waiting="waiting" :moments="moments" />
       </template>
     </div>
   </section>
@@ -115,6 +132,18 @@ h1 {
 
 .fastest b {
   color: #ffffff;
+}
+
+.said {
+  margin-top: 0.5em;
+  overflow-wrap: anywhere;
+  font-size: 1.35em;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.said.long {
+  font-size: 1.08em;
 }
 
 .list {

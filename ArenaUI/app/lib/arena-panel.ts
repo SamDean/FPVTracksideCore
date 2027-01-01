@@ -1,15 +1,19 @@
-import { DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, type PlaneGeometry, type VideoTexture } from 'three'
+import { AdditiveBlending, DoubleSide, Group, MathUtils, Mesh, MeshBasicMaterial, type PlaneGeometry, type VideoTexture } from 'three'
 import type { VideoFeed } from '../composables/use-video.ts'
 import type { PilotPhoto } from './api-types.ts'
-import { boardPhoto, DrawnTexture, drawBoard, drawStrip, type Paint, type ScreenSize } from './arena-canvas.ts'
+import { boardPhoto, DrawnTexture, drawBoard, drawStrip, type News, type Paint, type ScreenSize } from './arena-canvas.ts'
 import { FLOOR } from './arena-hall.ts'
 import { MAX_SCREENS, type Slot, videoEdges } from './arena-layout.ts'
 import { type Frame, PhotoFace } from './arena-photo.ts'
-import { BEND, disposeMaterials, HEIGHT, REFLECTION, type Shapes, WIDTH } from './arena-shapes.ts'
-import { boardFor, type PilotState } from './race-state.ts'
+import { BEND, disposeMaterials, HEIGHT, REFLECTED, REFLECTION, type Shapes, WIDTH } from './arena-shapes.ts'
+import type { Moment } from './moments.ts'
+import { type Board, boardFor, type PilotState } from './race-state.ts'
 
 /** Depth-buffer steps, a little more than a screen is thick where the row stands. */
 const LAYER_DEPTH = 1000
+/** How long a screen glows for what its pilot did. */
+const GLOW_MS = 2600
+const NEWS_TONES: Record<Moment['kind'], News['tone']> = { win: 'white', event: 'white', fastest: 'white', finish: 'own', lead: 'own', own: 'own', last: 'own', passed: 'plain' }
 /** How far above its place a screen comes from and goes to. */
 const FLIGHT = 11
 
@@ -42,6 +46,10 @@ export class Panel {
   private readonly borders: MeshBasicMaterial[] = []
   private readonly dim = new MeshBasicMaterial({ color: '#05161c', transparent: true, opacity: 0.6, depthWrite: false, side: DoubleSide, forceSinglePass: true, fog: false })
   private readonly dimmer: Mesh
+  private readonly halo: Mesh<PlaneGeometry, MeshBasicMaterial>
+  private glowFrom = -Infinity
+  private moment = ''
+  private borderColor = ''
   private videoShape = 0
 
   constructor(readonly id: string, shapes: Shapes, private readonly layer: number) {
@@ -72,10 +80,17 @@ export class Panel {
     this.dimmer.position.z = 0.015
     this.dimmer.visible = false
     this.group.add(this.dimmer)
+    this.halo = new Mesh(shapes.halo, new MeshBasicMaterial({ map: shapes.glow, transparent: true, opacity: 0, blending: AdditiveBlending, depthWrite: false, fog: false }))
+    this.halo.position.z = -0.12
+    this.halo.visible = false
+    this.group.add(this.halo)
+    this.ghost.traverse(part => part.layers.set(REFLECTED))
     this.group.traverse(part => part.userData.pilotId = id)
   }
 
   recolor(color: string): void {
+    if (color === this.borderColor) return
+    this.borderColor = color
     for (const border of this.borders) border.color.set(color)
   }
 
@@ -84,12 +99,13 @@ export class Panel {
     this.strip.forget()
   }
 
-  show(pilot: PilotState, now: number | null, waiting: string, feed: VideoFeed | null, textureOf: (feed: VideoFeed) => VideoTexture, photo: PilotPhoto | null): void {
+  show(pilot: PilotState, now: number | null, waiting: string, feed: VideoFeed | null, textureOf: (feed: VideoFeed) => VideoTexture, photo: PilotPhoto | null, moment: Moment | null): void {
     this.feed = feed
     for (const board of this.boards) board.visible = !feed
     for (const strip of this.strips) strip.visible = true
     for (const video of this.videos) video.visible = !!feed
-    this.dimmer.visible = !!feed && pilot.out
+    this.dimmer.visible = !!feed && (pilot.out || !!pilot.crashed)
+    this.cheer(pilot, moment)
     const board = boardFor(pilot, now)
     if (feed) {
       this.photo.show(null, null)
@@ -97,12 +113,32 @@ export class Panel {
     }
     else {
       if (board.kind === 'waiting') board.title = waiting
+      // The time is there already, and large.
+      if (moment && ['own', 'fastest', 'event'].includes(moment.kind) && (board.kind === 'lap' || board.kind === 'fastest')) board.title = moment.text.replace(/ [\d:.]+$/, '')
       const frame = photo && boardPhoto(pilot, board)
       this.photo.show(photo, frame)
       drawBoard(this.board, pilot, board, this.size, frame)
     }
+    drawStrip(this.strip, pilot, this.size, !!feed || this.size !== 'small', this.newsOf(pilot, moment, feed && board.kind))
+  }
+
+  private newsOf(pilot: PilotState, moment: Moment | null, landed: Board['kind'] | null): News | null {
+    if (pilot.crashed) return { text: 'Crashed out', tone: 'plain' }
+    if (moment) return { text: moment.text, tone: NEWS_TONES[moment.kind] }
     // In training the lap that just landed is the news, and a picture leaves only the strip to tell it.
-    drawStrip(this.strip, pilot, this.size, !!feed || this.size !== 'small', feed && pilot.packMs !== undefined ? board.kind : null)
+    if (pilot.packMs === undefined || (landed !== 'lap' && landed !== 'fastest')) return null
+    return { text: null, tone: landed === 'fastest' ? 'white' : 'own' }
+  }
+
+  private cheer(pilot: PilotState, moment: Moment | null): void {
+    const bright = !!moment && moment.kind !== 'passed'
+    this.recolor(pilot.crashed ? '#2a6475' : bright && NEWS_TONES[moment.kind] === 'white' ? '#ffffff' : pilot.color)
+    const key = bright ? `${moment.kind}${moment.atMs}` : ''
+    if (key === this.moment) return
+    this.moment = key
+    if (!bright) return
+    this.glowFrom = performance.now()
+    this.halo.material.color.set(pilot.color)
   }
 
   /** Fills the whole screen with one drawing, in place of a pilot's live board. Returns whether it had to be drawn. */
@@ -112,6 +148,7 @@ export class Panel {
     for (const board of this.boards) board.visible = true
     for (const video of this.videos) video.visible = false
     for (const strip of this.strips) strip.visible = false
+    this.glowFrom = -Infinity
     this.dimmer.visible = false
     return this.board.draw(`card|${key}`, scale, paint)
   }
@@ -171,7 +208,10 @@ export class Panel {
     uv.needsUpdate = true
   }
 
-  glide(ease: number): void {
+  glide(ease: number, glows = false): void {
+    const glow = glows ? 1 - (performance.now() - this.glowFrom) / GLOW_MS : 0
+    this.halo.visible = glow > 0
+    this.halo.material.opacity = Math.max(0, glow) * 0.8
     const k = this.fresh ? 1 : ease
     this.fresh = false
     this.group.visible = this.ghost.visible = true

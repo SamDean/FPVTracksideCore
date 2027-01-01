@@ -90,7 +90,7 @@ const BOARD_TEXT = {
 
 function mainText(board: Board, pilot: PilotState): string {
   if (board.kind === 'waiting') return pilot.channel.label
-  if (board.kind === 'out') return 'DNF'
+  if (board.kind === 'out') return pilot.out ? 'DNF' : 'Out'
   return formatLap(board.ms, board.kind === 'clock' ? 1 : 2)
 }
 
@@ -144,13 +144,16 @@ export function drawBoard(target: DrawnTexture, pilot: PilotState, board: Board,
   })
 }
 
+/** Something worth saying on a pilot's strip: on white, in their colour, or as the strip always is. */
+export interface News { text: string | null, tone: 'white' | 'own' | 'plain' }
+
 /** The strip along the bottom of every screen. 1024 by 107. */
-export function drawStrip(target: DrawnTexture, pilot: PilotState, size: ScreenSize, showLap: boolean, news: Board['kind'] | null = null): void {
-  const landed = news === 'lap' || news === 'fastest'
-  const facts = showLap ? `${pilot.lapText}   ${pilot.gapText}` : pilot.gapText
-  target.draw(`${pilot.position}|${pilot.name}|${facts}|${pilot.color}|${size}|${landed && news}`, 1, (c, width, height) => {
+export function drawStrip(target: DrawnTexture, pilot: PilotState, size: ScreenSize, showLap: boolean, news: News | null = null): void {
+  const landed = !!news && news.tone !== 'plain'
+  const facts = news?.text ?? (showLap ? `${pilot.lapText}   ${pilot.gapText}` : pilot.gapText)
+  target.draw(`${pilot.position}|${pilot.name}|${facts}|${pilot.color}|${size}|${news?.tone}`, 1, (c, width, height) => {
     const middle = height / 2 + 5
-    c.fillStyle = news === 'fastest' ? '#ffffff' : landed ? pilot.color : 'rgba(5, 22, 28, 0.86)'
+    c.fillStyle = news?.tone === 'white' ? '#ffffff' : landed ? pilot.color : 'rgba(5, 22, 28, 0.86)'
     c.fillRect(0, 0, width, height)
     c.fillStyle = pilot.color
     c.fillRect(0, 0, 112, height)
@@ -159,9 +162,9 @@ export function drawStrip(target: DrawnTexture, pilot: PilotState, size: ScreenS
     c.textAlign = 'center'
     write(c, String(pilot.position || '–'), 56, middle, 700, 92, 96)
     c.textAlign = 'right'
-    const ink = news === 'fastest' ? NIGHT : landed ? pilot.ink : '#ffffff'
+    const ink = news?.tone === 'white' ? NIGHT : landed ? pilot.ink : '#ffffff'
     c.fillStyle = landed ? ink : '#cfe6ee'
-    const used = write(c, facts, width - 26, middle, landed ? 700 : 500, size === 'big' ? 64 : 80, 440)
+    const used = write(c, facts, width - 26, middle, news ? 700 : 500, size === 'big' ? 64 : 80, news ? 500 : 440)
     c.fillStyle = ink
     c.textAlign = 'left'
     write(c, pilot.name, 140, middle, 600, size === 'big' ? 78 : 88, width - 140 - used - 60, 50)

@@ -209,6 +209,8 @@ export function trainingView(race: RaceView | null, { pilots, seats, ranking }: 
     mode: 'practice',
     targetLaps: 0,
     fastest: null,
+    finishLap: null,
+    lead: null,
     pilots: [...seats].sort((a, b) => order.get(a.channelId)! - order.get(b.channelId)!).flatMap(({ channelId, pilotId }): PilotState[] => {
       const channel = channels.find(({ id }) => id === channelId)
       const pilot = pilots.find(({ id }) => id === pilotId)

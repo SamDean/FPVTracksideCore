@@ -33,7 +33,8 @@ export interface Feed {
   quietly: <T>(send: () => Promise<T>) => Promise<T>
   /** Reads the event again, after changing it. */
   reread: () => void
-  start: () => Promise<void>
+  /** `anyway` flies more pilots than the timer can time. */
+  start: (anyway?: boolean) => Promise<void>
   /** Ends the race, or cancels a countdown. */
   stop: () => Promise<void>
   resume: () => Promise<void>
@@ -58,7 +59,6 @@ const view = shallowRef<RaceView | null>(null)
 let clockAt = 0
 let clockMs = 0
 let pausedMs = 0
-let clockRaceId: string | null = null
 let signature = ''
 let started = false
 let wake: (() => void) | null = null
@@ -101,25 +101,16 @@ export function crossingClock(): number | null {
   return now === null ? null : now + pausedMs
 }
 
-function syncClock(next: RaceControl, serverNow: number): void {
-  const id = next.currentRace?.id ?? null
-  if (id !== clockRaceId || next.state === 'ready' || next.state === 'starting') pausedMs = 0
-  clockRaceId = id
+function syncClock(next: RaceControl): void {
+  pausedMs = next.pausedSeconds * 1000
   if (next.state !== 'running' || !next.currentRace?.start) return
   clockAt = performance.now()
   clockMs = next.elapsedSeconds * 1000
-  // The API doesn't say how long a race was stopped. The Date header, cut to whole seconds,
-  // never overshoots, so the largest difference seen settles on it.
-  const gap = serverNow - Date.parse(next.currentRace.start) - clockMs
-  if (gap > 300) pausedMs = Math.max(pausedMs, gap)
 }
 
 async function readControl(): Promise<RaceControl> {
-  let serverNow = 0
-  const next = await api.get<RaceControl>('race-control', (headers) => {
-    serverNow = Date.parse(headers.get('date') ?? '') || 0
-  })
-  syncClock(next, serverNow)
+  const next = await api.get<RaceControl>('race-control')
+  syncClock(next)
   return next
 }
 
@@ -198,6 +189,7 @@ async function poll(): Promise<void> {
       channels: event.value!.channels,
       channelColors: channelColors.value,
       ended: next.state === 'finished',
+      crashedOut: next.state === 'running' ? next.crashedOut : [],
     })
   }
   connection.value = 'online'
@@ -327,7 +319,7 @@ export function useFeed(): Feed {
       eventReadAt = -EVENT_MS
       wake?.()
     },
-    start: () => command('race-control/start'),
+    start: (anyway = false) => command('race-control/start', anyway ? { ignoreTimerLimit: true } : {}),
     stop: () => command('race-control/stop'),
     resume: () => command('race-control/resume'),
     next: () => command('race-control/next'),

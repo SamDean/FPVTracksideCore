@@ -35,6 +35,8 @@ export function useLiveClock(): LiveClock {
   if (!watching) {
     watching = true
     watch(() => [control.value?.state, control.value?.currentRace?.id] as const, ([state, id], [before, idBefore]) => {
+      // Every read makes a new pair, also when nothing in it changed.
+      if (state === before && id === idBefore) return
       endedAt = state === 'finished' && before === 'running' && id === idBefore ? performance.now() : -Infinity
     }, { flush: 'sync' })
     watch(connection, (now, before) => {
