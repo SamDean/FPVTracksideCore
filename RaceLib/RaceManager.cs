@@ -73,7 +73,7 @@ namespace RaceLib
                 if (currentRace.Running)
                     return false;
 
-                if (currentRace.Ended)
+                if (currentRace.Ended || currentRace.Interrupted)
                     return false;
 
                 return true;
@@ -1000,15 +1000,7 @@ namespace RaceLib
                 TimingSystemManager.EndDetection(EndDetectionType.Normal);
             }
 
-            currentRace.End = DateTime.Now;
-            UseEventLaps(currentRace);
-
-            using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
-            {
-                db.Update(currentRace);
-            }
-
-            EventManager.ResultManager.SaveResults(currentRace);
+            Finish(currentRace, DateTime.Now);
 
             OnRaceEnd?.Invoke(currentRace);
 
@@ -1134,6 +1126,11 @@ namespace RaceLib
             {
                 lock (races)
                 {
+                    foreach (Race race in load)
+                    {
+                        race.Interrupted = race.Running;
+                    }
+
                     races.AddRange(load);
 
                     foreach (Race race in races)
@@ -2029,14 +2026,45 @@ namespace RaceLib
 
         public Race GetRaceToRecover()
         {
-            // find a race 
-            Race toRecover;
             lock (races)
             {
-                toRecover = races.Where(r => r.Running).OrderByDescending(r => r.Start).FirstOrDefault();
+                return races.Where(r => r.Interrupted && r.Valid && r.Type != EventTypes.Training).OrderByDescending(r => r.Start).FirstOrDefault();
+            }
+        }
+
+        // What resuming now would pick up: the selected race, or one that was interrupted.
+        public Race GetRaceToResume()
+        {
+            Race current = CurrentRace;
+            if (current == null)
+                return GetRaceToRecover();
+            return current.Ended || current.Interrupted ? current : null;
+        }
+
+        // Ends it at its last crossing.
+        public bool EndInterruptedRace(Race race)
+        {
+            Logger.RaceLog.LogCall(this, race);
+            if (!race.Interrupted)
+                return false;
+
+            Finish(race, GetPauseStart(race));
+            OnRaceChanged?.Invoke(CurrentRace);
+            return true;
+        }
+
+        private void Finish(Race race, DateTime end)
+        {
+            race.Interrupted = false;
+            race.End = end;
+            UseEventLaps(race);
+
+            using (IDatabase db = DatabaseFactory.Open(EventManager.EventId))
+            {
+                db.Update(race);
             }
 
-            return toRecover;
+            EventManager.ResultManager.SaveResults(race);
         }
 
         public DateTime GetPauseStart(Race pausedRace)
@@ -2083,6 +2111,8 @@ namespace RaceLib
 
             if (!StartDetection(ref start))
                 return false;
+
+            toResume.Interrupted = false;
 
             // Added to the stops before this one, and only once it has really resumed.
             if (startOfPause != default(DateTime))

@@ -1238,10 +1238,11 @@ namespace Webb.Api
             {
                 if (RaceManager.PreRaceStartDelay) state = "starting";
                 else if (current.Running) state = "running";
-                else if (current.Ended) state = "finished";
+                else if (current.Ended || current.Interrupted) state = "finished";
                 else state = "ready";
             }
 
+            Race interrupted = RaceManager.GetRaceToRecover();
             Race next = current != null ? RaceManager.GetNextRace(current) : RaceManager.GetNextRace(true);
             return new RaceControlDto
             {
@@ -1255,6 +1256,7 @@ namespace Webb.Api
                 CrashedOut = RaceManager.CrashedPilots.Select(p => p.ID).ToList(),
                 CurrentRace = current != null ? ToSummary(current) : null,
                 NextRace = next != null ? ToSummary(next) : null,
+                Interrupted = interrupted != null ? ToSummary(interrupted) : null,
             };
         }
 
@@ -1359,7 +1361,7 @@ namespace Webb.Api
         public static string RaceState(Race race)
         {
             if (race.Running) return "running";
-            if (race.Ended) return "finished";
+            if (race.Ended || race.Interrupted) return "finished";
             return "pending";
         }
 

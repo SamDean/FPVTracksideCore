@@ -57,6 +57,55 @@ namespace UI.Tests
             return race;
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ARaceCutOffByAPowerCutIsCarriedOnOrEnded(bool carryOn)
+        {
+            TestEvent.Open(2, (events, pilots) =>
+            {
+                RaceManager races = events.RaceManager;
+                FakeTimer timer = new FakeTimer { Connected = true };
+                Use(races.TimingSystemManager, timer);
+                Race race = Ready(events, pilots);
+                Assert.True(races.PreRaceStart() && races.StartRaceInLessThan(TimeSpan.Zero, TimeSpan.Zero));
+                Assert.Null(races.GetRaceToRecover());
+                DateTime crossing = race.Start.AddSeconds(4);
+                races.AddManualLap(pilots[0], crossing);
+
+                races.TimingSystemManager.EndDetection(EndDetectionType.Abort);
+                typeof(RaceManager).GetProperty(nameof(RaceManager.CurrentRace)).SetValue(races, null);
+                races.Clear();
+                races.LoadRaces(events.Event);
+
+                Race found = races.GetRaceToRecover();
+                Assert.Equal(race.ID, found.ID);
+                races.SetRace(found);
+                Assert.False(races.RaceRunning);
+                Assert.False(races.CanRunRace);
+                Assert.Same(found, races.GetRaceToResume());
+
+                if (carryOn)
+                {
+                    int starts = timer.Starts;
+                    Assert.True(races.ResumeRace(found));
+                    Assert.Equal(starts + 1, timer.Starts);
+                    Assert.True(races.RaceRunning);
+                    Assert.Single(found.GetValidLaps(pilots[0], true));
+                    Assert.True(races.EndRace());
+                }
+                else
+                {
+                    Assert.True(races.EndInterruptedRace(found));
+                    Assert.Equal(crossing, found.End, TimeSpan.FromMilliseconds(2));
+                    Assert.NotNull(events.ResultManager.GetResult(found, pilots[0]));
+                    Assert.False(races.EndInterruptedRace(found));
+                }
+                Assert.Null(races.GetRaceToRecover());
+                Assert.True(found.Ended);
+            });
+        }
+
         [Fact]
         public void StoppingDuringTheDelayMeansNoRace()
         {

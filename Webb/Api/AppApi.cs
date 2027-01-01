@@ -161,15 +161,19 @@ namespace Webb.Api
                 App.ClearRace();
                 return RaceControlState(r);
             });
-            Write("POST", "race-control/resume", rc, "Resume the selected finished race", null, typeof(RaceControlDto), r =>
+            Write("POST", "race-control/resume", rc, "Resume the selected finished race, or an interrupted one", null, typeof(RaceControlDto), r =>
             {
                 RequireRaceControl(r);
-                Race current = RaceManager.CurrentRace;
-                if (current == null || !current.Ended)
+                if (RaceManager.GetRaceToResume() == null)
                     throw ApiException.Conflict("the selected race hasn't finished");
                 App.ResumeRace();
                 return RaceControlState(r);
-            }, "Picks the race up where it ended, as the Resume button does.");
+            }, "Picks the race up where it ended, as the Resume button does. With no race selected, it is the one in `interrupted`.");
+            Write("POST", "race-control/end-interrupted", rc, "End the interrupted race at its last crossing", null, typeof(RaceControlDto), r =>
+            {
+                Race interrupted = RaceManager.GetRaceToRecover();
+                return RaceAction(r, () => interrupted != null && RaceManager.EndInterruptedRace(interrupted), "no race was interrupted");
+            }, "For the race in `interrupted`, when it won't be flown on. Its laps and result are kept.");
             Write("POST", "race-control/emergency-stop", rc, "Emergency stop", null, typeof(RaceControlDto), r =>
             {
                 RequireRaceControl(r);

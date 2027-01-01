@@ -235,6 +235,7 @@ namespace Webb.Api
         [Doc("Pilots who are out of the current race: marked in FPVTrackside, or noticed by it when their video is lost.")] public List<Guid> CrashedOut { get; set; }
         [Doc("The selected race, or null.")] public RaceSummaryDto CurrentRace { get; set; }
         [Doc("The race after the selected one, or null.")] public RaceSummaryDto NextRace { get; set; }
+        [Doc("A race FPVTrackside was closed or lost power in, or null. Nothing times it until it is resumed. Resume it, end it or reset it.")] public RaceSummaryDto Interrupted { get; set; }
     }
 
     [Doc("Live pilot video for browsers.")]

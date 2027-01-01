@@ -137,11 +137,15 @@ namespace RaceLib
 
         [System.ComponentModel.Browsable(false)]
         
+        // FPVTrackside went away while it was being flown, so nothing times it until it is resumed.
+        public bool Interrupted { get; set; }
+
+        [System.ComponentModel.Browsable(false)]
         public bool Running
         {
             get
             {
-                return Started && End == default(DateTime);
+                return Started && End == default(DateTime) && !Interrupted;
             }
         }
 
@@ -737,6 +741,7 @@ namespace RaceLib
                 GamePoints.Clear();
             }
 
+            Interrupted = false;
             Start = default(DateTime);
             End = default(DateTime);
 

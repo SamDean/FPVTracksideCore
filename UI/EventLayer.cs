@@ -658,7 +658,9 @@ namespace UI
             {
                 Popuper.PopupConfirmation("Recover race?", () =>
                 {
-                    recoveredRace = RecoverRace(toRecover);
+                    // It may have been dealt with in the browser meanwhile.
+                    if (toRecover.Interrupted)
+                        recoveredRace = RecoverRace(toRecover);
                 });
             }
 
@@ -688,8 +690,8 @@ namespace UI
 
         public void ResumeRace()
         {
-            Race race = EventManager.RaceManager.CurrentRace;
-            if (race != null && race.Ended)
+            Race race = EventManager.RaceManager.GetRaceToResume();
+            if (race != null)
             {
                 RecoverRace(race);
             }
