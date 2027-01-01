@@ -31,7 +31,7 @@ export function useBigCard(over: () => boolean): { card: ComputedRef<Card | null
     const frame = { id: ID, color: '#a9c6d0', picks: false, slot, detail: 2 }
     if (upNow.value) return { ...frame, ...lineUpScreen(race.value?.name ?? '', control.value?.state === 'starting' ? 'Starting' : 'Up now', view.value!, control.value?.nextRace ?? null, photos.value) }
     const told = over() && control.value?.state === 'finished' ? story.value?.races.find(other => other.race.id === view.value?.raceId) : null
-    return told?.race.state === 'finished' && told.podium.length ? { ...frame, ...raceScreen(told, 'Result') } : null
+    return told?.race.state === 'finished' && race.value?.end && told.podium.length ? { ...frame, ...raceScreen(told, 'Result') } : null
   })
   // Without a lap in another race there is no event record to beat.
   const eventBestMs = computed(() => {

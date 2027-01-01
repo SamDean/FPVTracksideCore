@@ -19,7 +19,7 @@ export function useMeeting(quiet = false): { story: ComputedRef<EventStory | nul
   let settle: ReturnType<typeof setTimeout> | undefined
 
   watch(data, next => meeting.value = next ?? meeting.value)
-  watch(() => `${control.value?.currentRace?.id} ${control.value?.state}`, () => {
+  watch(() => `${control.value?.currentRace?.id} ${control.value?.state} ${control.value?.currentRace?.end}`, () => {
     clearTimeout(settle)
     if (quiet && ['starting', 'running'].includes(control.value?.state ?? '')) return
     void refresh()

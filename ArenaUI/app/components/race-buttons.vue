@@ -6,6 +6,8 @@ const { busy, run } = useCommand()
 /** The race the question is about. Someone else can select another while it is open. */
 const asking = shallowRef<{ id: string, name: string } | null>(null)
 const state = computed(() => control.value?.state ?? 'none')
+/** Its notice has the buttons for that. */
+const interrupted = computed(() => !!race.value && control.value?.interrupted?.id === race.value.id)
 const settled = computed(() => ['none', 'ready', 'finished'].includes(state.value))
 
 /** Why the race can't start, under the button that was pressed. `anyway` when only the timer's limit is in the way. */
@@ -57,14 +59,14 @@ async function resetRace(): Promise<void> {
     </UButton>
     <FixLapsButton :race="state === 'running' ? race : null" />
     <template v-if="settled">
-      <UButton v-if="control?.nextRace" size="xl" :color="state === 'ready' ? 'neutral' : 'primary'" :variant="state === 'ready' ? 'subtle' : 'solid'" :disabled="busy" @click="run(next)">
+      <UButton v-if="control?.nextRace" size="xl" :color="state === 'ready' || interrupted ? 'neutral' : 'primary'" :variant="state === 'ready' || interrupted ? 'subtle' : 'solid'" :disabled="busy" @click="run(next)">
         Next race
       </UButton>
       <UButton v-if="control?.currentRace" size="xl" color="neutral" variant="subtle" :disabled="busy" @click="run(previous)">
         Previous race
       </UButton>
     </template>
-    <template v-if="state === 'finished' && race">
+    <template v-if="state === 'finished' && race && !interrupted">
       <UButton size="xl" color="neutral" variant="subtle" :disabled="busy" @click="run(resume)">
         Resume
       </UButton>

@@ -38,6 +38,10 @@ export interface Feed {
   /** Ends the race, or cancels a countdown. */
   stop: () => Promise<void>
   resume: () => Promise<void>
+  /** Resumes a race that was interrupted, whichever is selected. */
+  carryOn: (raceId: string) => Promise<void>
+  /** Ends the interrupted race at its last crossing. */
+  endInterrupted: () => Promise<void>
   next: () => Promise<void>
   previous: () => Promise<void>
   select: (raceId: string) => Promise<void>
@@ -325,6 +329,12 @@ export function useFeed(): Feed {
     start: (anyway = false) => command('race-control/start', anyway ? { ignoreTimerLimit: true } : {}),
     stop: () => command('race-control/stop'),
     resume: () => command('race-control/resume'),
+    async carryOn(raceId: string): Promise<void> {
+      const current = control.value?.currentRace
+      if (current && current.id !== raceId) await command('race-control/current', { raceId }, 'PUT')
+      await command('race-control/resume')
+    },
+    endInterrupted: () => command('race-control/end-interrupted'),
     next: () => command('race-control/next'),
     previous: () => command('race-control/previous'),
     select: (raceId: string) => command('race-control/current', { raceId }, 'PUT'),

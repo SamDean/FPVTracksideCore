@@ -8,7 +8,7 @@ const channel = (n: number): Channel => ({ id: `c${n}`, label: `R${n}`, band: 'R
 const channels = Array.from({ length: 8 }, (_, i) => channel(i + 1))
 
 /** Crossings as [pilot, lap, gate, race time in ms]. Laps are worked out from the lap lines, as the engine does. */
-function scene(eventType: string, pilots: string[], crossings: [string, number, number, number][], extra: { ended?: boolean, results?: Result[], invalid?: number[], targetLaps?: number } = {}): RaceView {
+function scene(eventType: string, pilots: string[], crossings: [string, number, number, number][], extra: { ended?: boolean, results?: Result[], invalid?: number[], targetLaps?: number, start?: string } = {}): RaceView {
   const detections = crossings.map(([pilotId, lapNumber, timingSystemIndex, raceTimeMs], i): Detection => ({
     id: `d${i}`, pilotId, lapNumber, timingSystemIndex, raceTimeMs, isLapEnd: timingSystemIndex === 0, valid: !extra.invalid?.includes(i),
   }))
@@ -22,7 +22,7 @@ function scene(eventType: string, pilots: string[], crossings: [string, number, 
   })
   const race: Race = {
     id: 'race', roundId: 'round', roundNumber: 1, raceNumber: 1, name: 'Race 1-1', eventType, state: extra.ended ? 'finished' : 'running', isCurrent: true,
-    start: null, end: null, targetLaps: extra.targetLaps ?? 3, bracket: 'None', laps, results: extra.results ?? [],
+    start: extra.start ?? null, end: null, targetLaps: extra.targetLaps ?? 3, bracket: 'None', laps, results: extra.results ?? [],
     pilots: pilots.map((pilotId, i) => ({ pilotId, name: pilotId, channel: channels[i]! })),
   }
   return buildRaceView({ race, detections, channels, channelColors: null, ended: extra.ended ?? false })
@@ -165,4 +165,9 @@ test('a real race from the engine: final order matches its results, and replay s
   const early = view(raceAt(race, detections, 31000), false)
   assert.ok(early.pilots.every(p => p.laps.every(lap => lap.endMs <= 31000)))
   assert.ok(early.pilots.some(p => p.laps.length === 1))
+})
+
+test('an interrupted race has an end for nobody but those who had flown it out', () => {
+  const view = scene('Race', ['a', 'b', 'c'], [['a', 0, 0, 1000], ['a', 1, 0, 21000], ['a', 2, 0, 41000], ['b', 0, 0, 1500], ['b', 1, 0, 22500]], { ended: true, start: '2027-01-02T10:00:00Z', targetLaps: 2 })
+  assert.deepEqual(view.pilots.map(pilot => boardFor(pilot, Infinity).title), ['Finished, last lap', 'Last lap', 'No laps'])
 })

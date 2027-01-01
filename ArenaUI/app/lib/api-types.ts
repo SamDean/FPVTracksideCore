@@ -206,6 +206,8 @@ export interface RaceControl {
   crashedOut: string[]
   /** Why the last start came to nothing after the countdown had begun. */
   startProblem: string | null
+  /** A race FPVTrackside was closed in. Nothing times it until it is resumed. When it is selected, the state is finished and it has no end. */
+  interrupted: RaceSummary | null
   currentRace: RaceSummary | null
   nextRace: RaceSummary | null
 }

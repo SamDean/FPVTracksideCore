@@ -38,6 +38,8 @@ export interface PilotState {
   finished: boolean
   /** Did not finish. Only known once the race has results. */
   out: boolean
+  /** Was still flying when the race was interrupted. */
+  cut?: boolean
   /** Out of a race that is still being flown. They may come back. */
   crashed?: boolean
   /** In training: a longer gap than this between passes is a change of pack, not a lap. */
@@ -223,7 +225,8 @@ export function buildRaceView({ race, detections, channels, channelColors, ended
 
     const lastLap = entry.laps.at(-1)
     const lapLine = entry.crossings.filter(d => d.isLapEnd).at(-1)
-    const finished = ended || (lapLimited && (lastLap?.number ?? 0) >= race.targetLaps)
+    const flownOut = lapLimited && (lastLap?.number ?? 0) >= race.targetLaps
+    const finished = ended || flownOut
     const current = (lapLine?.lapNumber ?? 0) + 1
     const color = colors.get(entry.seat.channel.id) ?? PALETTE[entry.seatIndex % PALETTE.length]!
     const limited = mode === 'race' && lapLimited
@@ -249,6 +252,7 @@ export function buildRaceView({ race, detections, channels, channelColors, ended
       expectedLapMs: lastLap ? lastLap.lengthSeconds * 1000 : fastest?.ms ?? null,
       finished,
       out: entry.result?.dnf ?? false,
+      cut: ended && !flownOut && !!race.start && !race.end,
       crashed: !finished && crashedOut.includes(entry.seat.pilotId),
     }
   })
@@ -268,7 +272,7 @@ export function boardFor(pilot: PilotState, nowMs: number | null): Board {
   if (last && nowMs - last.endMs < FLASH_MS && nowMs >= last.endMs) {
     return { kind: last.fastest ? 'fastest' : 'lap', title: last.fastest ? 'Fastest lap' : `Lap ${last.number}`, ms: last.ms }
   }
-  if (pilot.finished || pilot.lapStartMs === null) return { kind: 'finished', title: last ? 'Finished, last lap' : 'No laps', ms: pilot.lastMs }
+  if (pilot.finished || pilot.lapStartMs === null) return { kind: 'finished', title: !last ? 'No laps' : pilot.cut ? 'Last lap' : 'Finished, last lap', ms: pilot.lastMs }
   return { kind: 'clock', title: pilot.lapText.split('/')[0]!, ms: Math.max(0, nowMs - pilot.lapStartMs) }
 }
 

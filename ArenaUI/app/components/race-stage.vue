@@ -165,6 +165,12 @@ h1 {
   font-size: calc(19 * var(--u));
 }
 
+/* With buttons beside the words, it stays above the big screen. */
+.overlay .notice:not(.centre):has(button) {
+  width: max-content;
+  max-width: none;
+}
+
 .overlay .notice.centre {
   font-size: calc(25 * var(--u));
   top: 20cqh;
