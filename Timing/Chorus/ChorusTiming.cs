@@ -93,6 +93,9 @@ namespace Timing.Chorus
         {
             try
             {
+                // It may have been switched off and on, and then has to be told its channels again.
+                nodeTofrequency.Clear();
+
                 if (Chorus32Settings.UseTCP)
                 {
                     return ConnectTCP();
@@ -112,6 +115,7 @@ namespace Timing.Chorus
 
         private bool ConnectSerial()
         {
+            comPort?.Dispose();
             comPort = new SerialPort();
             comPort.PortName = Chorus32Settings.ComPort;
             comPort.DataReceived += ComPort_DataReceived;
@@ -136,7 +140,13 @@ namespace Timing.Chorus
 
         private bool ConnectTCP()
         {
+            tcpClient?.Dispose();
             tcpClient = new TcpClient();
+            // Notices a timer that is switched off or out of range within about 6 seconds.
+            tcpClient.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+            tcpClient.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 3);
+            tcpClient.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 1);
+            tcpClient.Client.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 3);
             tcpClient.Connect(Chorus32Settings.IPAddress, Chorus32Settings.Port);
 
             if (tcpClient.Connected)
@@ -190,10 +200,13 @@ namespace Timing.Chorus
                 while (Connected && !isDisposing && tcpClient.Connected)
                 {
                     string dataLine = tcpReader.ReadLine();
-                    if (dataLine != null)
+                    if (dataLine == null)
                     {
-                        Parse(dataLine);
+                        // The timer closed the connection.
+                        Connected = false;
+                        break;
                     }
+                    Parse(dataLine);
                 }
             }
             catch (Exception ex)
@@ -402,7 +415,10 @@ namespace Timing.Chorus
             }
             catch (Exception e)
             {
-                Logger.TimingLog.LogException(this, e);   
+                Logger.TimingLog.LogException(this, e);
+                // Gone, rather than slow to answer.
+                if (e is IOException || e is InvalidOperationException)
+                    Connected = false;
             }
             return false;
         }
@@ -429,9 +445,6 @@ namespace Timing.Chorus
                     break;
                 case 'R':
                     break;
-
-                default:
-                    throw new Exception("Unknown message");
             }
         }
 
@@ -498,9 +511,6 @@ namespace Timing.Chorus
                     nodeRSSI[node] = actualRSSI;
                      
                     break;
-
-                default:
-                    throw new Exception("Unknown message");
             }
         }
         public IEnumerable<RSSI> GetRSSI()

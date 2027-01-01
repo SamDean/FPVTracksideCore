@@ -92,7 +92,7 @@ namespace RaceLib
                 return;
             if (Races.RaceRunning)
             {
-                Problem = null;
+                Problem = Races.TimingSystemManager.Connected ? null : "The timer isn't connected";
                 return;
             }
             nextTry = DateTime.Now + retry;
@@ -184,6 +184,7 @@ namespace RaceLib
                 Races.RemovePilotFromCurrentRace(other, false);
             if (pilot != null)
                 Races.AddPilot(channel, pilot);
+            Races.PilotsChanged();
             nextTry = DateTime.MinValue;
             return null;
         }

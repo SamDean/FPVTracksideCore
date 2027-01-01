@@ -618,6 +618,7 @@ namespace RaceLib
 
         public bool PreRaceStart()
         {
+            startAborted = false;
             PreRaceStartDelay = true;
             StartProblem = null;
 
@@ -633,6 +634,17 @@ namespace RaceLib
             return true;
         }
 
+        // Stop pressed during a start. The start gives up waiting and leaves the rest to CancelRaceStart,
+        // which has to wait for it.
+        private volatile bool startAborted;
+
+        public bool StartAborted { get { return startAborted || !PreRaceStartDelay; } }
+
+        public void AbortRaceStart()
+        {
+            startAborted = true;
+        }
+
         public virtual bool StartRace()
         {
             return StartRaceInLessThan(EventManager.Event.MinStartDelay, EventManager.Event.MaxStartDelay);
@@ -643,6 +655,9 @@ namespace RaceLib
             if (!preRaceStartMutex.WaitOne(1000))
                 return false;
 
+            if (StartAborted)
+                return true;
+
             PreRaceStartDelay = false;
             StaggeredStart = true;
             DateTime now = DateTime.Now;
@@ -651,6 +666,7 @@ namespace RaceLib
 
             if (!StartDetection(ref now))
             {
+                StaggeredStart = false;
                 return false;
             }
 
@@ -707,7 +723,13 @@ namespace RaceLib
             int orderIndex = 0;
             foreach (PilotChannel pc in pilotChannels)
             {
-                Thread.Sleep(delay);
+                DateTime next = DateTime.Now + delay;
+                while (!startAborted && DateTime.Now < next)
+                {
+                    Thread.Sleep(1);
+                }
+                if (startAborted)
+                    break;
                 OnPilotStartStaggered?.Invoke(currentRace, pc, orderIndex, totalPilots, delay);
                 onStart(pc);
                 orderIndex++;
@@ -722,6 +744,9 @@ namespace RaceLib
             if (!preRaceStartMutex.WaitOne(1000))
                 return false;
 
+            if (StartAborted)
+                return true;
+
             if (minDelay < TimeSpan.FromSeconds(1))
                 minDelay = TimeSpan.FromSeconds(1);
 
@@ -735,6 +760,17 @@ namespace RaceLib
             {
                 return false;
             }
+
+            // Cancelled while the timer was being started, which may have been after it was told to stop.
+            if (!PreRaceStartDelay)
+            {
+                TimingSystemManager.EndDetection(EndDetectionType.Abort);
+                return true;
+            }
+
+            // Some timers take longer to start than the delay.
+            if (startTime < DateTime.Now)
+                startTime = DateTime.Now;
 
             if (!CanRunRace)
             {
@@ -761,13 +797,12 @@ namespace RaceLib
 
             OnRaceStartScheduled?.Invoke(currentRace, startTime);
 
-            while (PreRaceStartDelay && DateTime.Now < startTime)
+            while (!StartAborted && DateTime.Now < startTime)
             {
                 Thread.Sleep(1);
             }
 
-            // If we've cancelled, race delay will be false.
-            if (PreRaceStartDelay)
+            if (!StartAborted)
             {
                 Logger.RaceLog.LogCall(this, CurrentRace, "Requested wait", randomTime, "Actual wait", DateTime.Now - now);
                 CommitRaceStart(currentRace, startTime);
@@ -863,7 +898,14 @@ namespace RaceLib
             return false;
         }
 
-        protected bool SetListeningFrequencies(Race race)
+        // For a race that goes on while pilots come and go.
+        public void PilotsChanged()
+        {
+            if (RaceRunning)
+                SetListeningFrequencies(CurrentRace, true);
+        }
+
+        protected bool SetListeningFrequencies(Race race, bool pilotsOnly = false)
         {
             if (race == null)
                 return false;
@@ -913,7 +955,7 @@ namespace RaceLib
                 Logger.RaceLog.LogCall(this, race, "Frequencies dynamically assigned to receivers");
             }
 
-            if (!TimingSystemManager.SetListeningFrequencies(frequencies))
+            if (!TimingSystemManager.SetListeningFrequencies(frequencies, pilotsOnly))
             {
                 return false;
             }
@@ -1516,7 +1558,7 @@ namespace RaceLib
                 {
                     // Get last lap
                     Lap last = currentRace.GetValidLapsLast(detection.Pilot, 1).FirstOrDefault();
-                    if (last != null && last.EndRaceTime > EventManager.Event.RaceLength)
+                    if (last != null && last.EndRaceTime - currentRace.TotalPausedTime > EventManager.Event.RaceLength)
                     {
                         detection.Valid = false;
                     }
@@ -1574,6 +1616,12 @@ namespace RaceLib
 
         public void AddManualLapWithRace(Race race, Pilot pilot, DateTime time, int lapNumber)
         {
+            if (race != CurrentRace)
+            {
+                AddLapsToRace(race, pilot, new[] { time });
+                return;
+            }
+
             Channel c = race.GetChannel(pilot);
             EventManager.RaceManager.AddLap(new Detection(TimingSystemType.Manual, 0, pilot, c, time, lapNumber, true, 0));
             EventManager.RaceManager.RecalcuateLaps(pilot, race);
@@ -2087,7 +2135,8 @@ namespace RaceLib
         private void OnTimingSystemReconnect(int count)
         {
             Logger.RaceLog.LogCall(this, "Timing system reconnect. Count: " + count);
-            if (RaceRunning)
+            // While detecting, the timing system manager restarts the one that came back.
+            if (RaceRunning && !TimingSystemManager.IsDetecting)
             {
                 Logger.RaceLog.LogCall(this, CurrentRace, "Starting detection again..");
                 if (SetListeningFrequencies(CurrentRace))

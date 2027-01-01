@@ -1,9 +1,7 @@
 using RaceLib;
 using RaceLib.Format;
 using System;
-using System.IO;
 using System.Linq;
-using Tools;
 using Xunit;
 
 namespace UI.Tests
@@ -11,40 +9,6 @@ namespace UI.Tests
     [Collection("Event selector server")]
     public class RoundsTests
     {
-        private static void InEvent(int pilots, Action<EventManager, Pilot[]> test)
-        {
-            DirectoryInfo previous = IOTools.WorkingDirectory;
-            DirectoryInfo data = Directory.CreateTempSubdirectory("ft-test-");
-            IOTools.WorkingDirectory = data;
-            Logger.Init(data.CreateSubdirectory("log"));
-            try
-            {
-                DatabaseFactory.Init(new DB.DatabaseFactory(data, data.CreateSubdirectory("events")));
-                Event ev = new Event { ID = Guid.NewGuid(), Name = "Rounds", EventType = EventTypes.Race, Laps = 3, Channels = Channel.RaceBand.Where((c, i) => i % 2 == 0).ToArray() };
-                using (IDatabase db = DatabaseFactory.Open(Guid.Empty))
-                    db.Insert(ev);
-
-                using var events = new EventManager(new Profile(data, "Test"));
-                using var queue = new WorkQueue("Rounds test");
-                var work = new WorkSet();
-                using var loaded = new System.Threading.ManualResetEventSlim();
-                events.LoadEvent(work, queue, ev.ID);
-                events.LoadRaces(work, queue);
-                queue.Enqueue(work, "done", loaded.Set);
-                Assert.True(loaded.Wait(TimeSpan.FromSeconds(10)));
-
-                Pilot[] added = Enumerable.Range(0, pilots).Select(i => Pilot.CreateFromName("Pilot " + (char)('A' + i))).ToArray();
-                for (int i = 0; i < added.Length; i++)
-                    events.AddPilot(added[i], events.Channels[i % events.Channels.Length]);
-                test(events, added);
-            }
-            finally
-            {
-                Logger.CleanUp();
-                IOTools.WorkingDirectory = previous;
-            }
-        }
-
         private static void Finish(EventManager events, Round round)
         {
             foreach (Race race in events.RaceManager.GetRaces(round))
@@ -69,7 +33,7 @@ namespace UI.Tests
         [InlineData(PilotOrdering.Seeded)]
         public void PilotsWhoMissedTheRoundBeforeGetAChannel(PilotOrdering ordering)
         {
-            InEvent(8, (events, pilots) =>
+            TestEvent.Open(8, (events, pilots) =>
             {
                 Round first = events.RoundManager.CreateEmptyRound(EventTypes.Race);
                 Race[] races = events.RoundManager.GenerateRound(new RoundPlan(events, first, null, pilots) { PilotSeeding = ordering, NumberOfRaces = 2 }).ToArray();
@@ -81,7 +45,7 @@ namespace UI.Tests
         [Fact]
         public void ChaseTheAceGoesOnUntilSomeoneHasWonTwice()
         {
-            InEvent(6, (events, pilots) =>
+            TestEvent.Open(6, (events, pilots) =>
             {
                 Round round = events.RoundManager.CreateEmptyRound(EventTypes.Race);
                 events.RoundManager.GenerateStageRound(round, StageTypes.ChaseTheAce, pilots);
@@ -103,7 +67,7 @@ namespace UI.Tests
         [Fact]
         public void TotalsAddUpTheRoundsAndShareEqualPositions()
         {
-            InEvent(4, (events, pilots) =>
+            TestEvent.Open(4, (events, pilots) =>
             {
                 Round first = events.RoundManager.CreateEmptyRound(EventTypes.Race);
                 events.RoundManager.GenerateRound(new RoundPlan(events, first, null, pilots) { PilotSeeding = PilotOrdering.Ordered, NumberOfRaces = 2 });

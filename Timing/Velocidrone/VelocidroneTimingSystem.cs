@@ -7,7 +7,7 @@ using Tools;
 
 namespace Timing.Velocidrone
 {
-    public class VelocidroneTimingSystem : ITimingSystem
+    public class VelocidroneTimingSystem : ITimingSystem, IPilotAware
     {
         public TimingSystemType Type => TimingSystemType.Velocidrone;
 
@@ -29,6 +29,7 @@ namespace Timing.Velocidrone
         private VelocidroneWebSocketClient _client;
         private readonly Dictionary<string, int> _uidToFrequency = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> _lastLapByUid = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _finished = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly object _mappingLock = new object();
         private DateTime _raceStartTime;
         private bool _detecting;
@@ -102,8 +103,10 @@ namespace Timing.Velocidrone
 
         public bool SetListeningFrequencies(IEnumerable<ListeningFrequency> newFrequencies)
         {
+            string[] before;
             lock (_mappingLock)
             {
+                before = _uidToFrequency.Keys.ToArray();
                 _uidToFrequency.Clear();
                 foreach (var lf in newFrequencies ?? Enumerable.Empty<ListeningFrequency>())
                 {
@@ -116,12 +119,16 @@ namespace Timing.Velocidrone
 
             if (Connected && newFrequencies != null)
             {
-                // First set ALL pilots in Velocidrone to spectate
-                _client?.Send(VelocidroneProtocol.CommandAllSpectate());
+                // First set ALL pilots in Velocidrone to spectate. Not during a race: they are flying.
+                if (!_detecting)
+                {
+                    before = new string[0];
+                    _client?.Send(VelocidroneProtocol.CommandAllSpectate());
+                }
 
                 // Then activate ONLY the pilots in this race who have a Velocidrone UID
                 var uids = newFrequencies
-                    .Where(lf => !string.IsNullOrEmpty(lf.SimulatorPilotId))
+                    .Where(lf => !string.IsNullOrEmpty(lf.SimulatorPilotId) && !before.Contains(lf.SimulatorPilotId, StringComparer.OrdinalIgnoreCase))
                     .Select(lf => lf.SimulatorPilotId)
                     .ToArray();
                 if (uids.Length > 0)
@@ -135,15 +142,20 @@ namespace Timing.Velocidrone
 
         public bool StartDetection(ref DateTime time, StartMetaData startMetaData)
         {
+            if (!Connected)
+                return false;
+
+            // Back after losing the connection. The sim kept racing, so starting it again would end that.
+            if (_detecting)
+                return true;
+
             _raceStartTime = time;
             _detecting = true;
             lock (_mappingLock)
             {
                 _lastLapByUid.Clear();
+                _finished.Clear();
             }
-
-            if (!Connected)
-                return false;
 
             _client?.Send(VelocidroneProtocol.CommandStartRace());
             return true;
@@ -244,8 +256,10 @@ namespace Timing.Velocidrone
 
                 // Lap detection: only fire when lap number increases (new lap completion) or pilot finished
                 _lastLapByUid.TryGetValue(uid, out int lastLap);
-                if (newLap <= lastLap && !finished)
+                if (newLap <= lastLap && (!finished || _finished.Contains(uid)))
                     return;
+                if (finished)
+                    _finished.Add(uid);
 
                 _lastLapByUid[uid] = newLap;
             }

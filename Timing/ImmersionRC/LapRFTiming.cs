@@ -437,11 +437,6 @@ namespace Timing.ImmersionRC
 
         public bool SetListeningFrequencies(IEnumerable<ListeningFrequency> newFrequencies)
         {
-            if (settings.IgnoreFrequencies)
-            {
-                return true;
-            }
-
             IEnumerator<ListeningFrequency> enumerator = newFrequencies.GetEnumerator();
             idToFreq.Clear();
 
@@ -485,7 +480,7 @@ namespace Timing.ImmersionRC
                 laprf.append_field_of_record_u16(0x25, freqValue);              // Frequency
             }
 
-            if (!Send(laprf.finalize_sendable_packet()))
+            if (!settings.IgnoreFrequencies && !Send(laprf.finalize_sendable_packet()))
             {
                 Logger.TimingLog.Log(this, "Failed Set Listening Frequencies");
                 return false;

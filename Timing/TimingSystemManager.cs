@@ -23,6 +23,10 @@ namespace Timing
         protected bool detectionRunning;
 
         private Thread connector;
+        private readonly Dictionary<ITimingSystem, Task<bool>> connecting = new Dictionary<ITimingSystem, Task<bool>>();
+        private readonly HashSet<ITimingSystem> toRestart = new HashSet<ITimingSystem>();
+        private Dictionary<ITimingSystem, ListeningFrequency[]> frequenciesOf = new Dictionary<ITimingSystem, ListeningFrequency[]>();
+        private StartMetaData lastStart;
         private bool disposing;
 
         public event Action<int> OnConnected;
@@ -187,7 +191,6 @@ namespace Timing
             }
 
             detectionRunning = false;
-            connector = null;
 
             OnInitialise?.Invoke();
         }
@@ -248,6 +251,7 @@ namespace Timing
             {
                 connector.Join();
                 connector = null;
+                Task.WaitAll(connecting.Values.ToArray(), TimeSpan.FromSeconds(10));
             }
 
             if (detectionRunning)
@@ -276,23 +280,41 @@ namespace Timing
 
                     int newlyConnected = 0;
 
-                    foreach (ITimingSystem timingSystem in AllSystems)
+                    // Each on its own, so one that is switched off doesn't hold up the others.
+                    foreach (ITimingSystem timingSystem in AllSystems.Where(t => !t.Connected && !connecting.ContainsKey(t)).ToArray())
                     {
-                        if (!timingSystem.Connected && !disposing)
-                        {
-                            if (timingSystem.Connect())
-                            {
-                                if (!(timingSystem is IRaceControlTimingSystem))
-                                {
-                                    newlyConnected++;
-                                    lastLoopState = true;
-                                }
-                                Logger.TimingLog.Log(this, "Connected", timingSystem, Logger.LogType.Notice);
-
-                                timingSystem.OnConnected(detectionRunning);
-                            }
-                        }
+                        connecting[timingSystem] = Task.Run(() => TryConnect(timingSystem));
                     }
+                    Task.WaitAll(connecting.Values.ToArray(), TimeSpan.FromMilliseconds(250));
+
+                    foreach (ITimingSystem timingSystem in connecting.Where(c => c.Value.IsCompleted).Select(c => c.Key).ToArray())
+                    {
+                        connecting.Remove(timingSystem, out Task<bool> attempt);
+                        if (!attempt.Result)
+                            continue;
+
+                        if (!AllSystems.Contains(timingSystem))
+                        {
+                            timingSystem.Disconnect();
+                            continue;
+                        }
+
+                        if (!(timingSystem is IRaceControlTimingSystem))
+                        {
+                            newlyConnected++;
+                            lastLoopState = true;
+                            toRestart.Add(timingSystem);
+                        }
+                        Logger.TimingLog.Log(this, "Connected", timingSystem, Logger.LogType.Notice);
+
+                        timingSystem.OnConnected(detectionRunning);
+                    }
+
+                    if (!detectionRunning)
+                    {
+                        toRestart.Clear();
+                    }
+                    toRestart.RemoveWhere(t => !AllSystems.Contains(t) || t.Connected && RestartDetection(t));
 
                     if (newlyConnected > 0)
                     {
@@ -319,6 +341,42 @@ namespace Timing
             }
         }
 
+        private bool TryConnect(ITimingSystem timingSystem)
+        {
+            try
+            {
+                return timingSystem.Connect();
+            }
+            catch (Exception e)
+            {
+                Logger.TimingLog.LogException(this, e);
+                return false;
+            }
+        }
+
+        // For a timer that came back during a race. The others are left alone, as they are still timing.
+        private bool RestartDetection(ITimingSystem timingSystem)
+        {
+            try
+            {
+                Logger.TimingLog.Log(this, "Starting detection again", timingSystem, Logger.LogType.Notice);
+
+                DateTime now = DateTime.Now;
+                if (!timingSystem.SetListeningFrequencies(frequenciesOf.GetValueOrDefault(timingSystem) ?? new ListeningFrequency[0])
+                    || !timingSystem.StartDetection(ref now, lastStart))
+                    return false;
+
+                if (!detectionRunning)
+                    timingSystem.EndDetection(EndDetectionType.Abort);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Logger.TimingLog.LogException(this, e);
+                return false;
+            }
+        }
+
         public bool StartDetection(ref DateTime start)
         {
             return StartDetection(ref start, new StartMetaData(Guid.Empty, 0, 0, "", ""));
@@ -331,6 +389,7 @@ namespace Timing
             if (PrimeSystems == null || !PrimeSystems.Any())
                 return false;
 
+            lastStart = startMetaData;
             detectionRunning = true;
             OnDataSent?.Invoke();
 
@@ -474,9 +533,10 @@ namespace Timing
 
             OnDataReceived?.Invoke(timingSystem);
 
-            int index = GetIndex(timingSystem);
+            // A lone timer ends laps whatever its role, and several that share the channels all end them as the first does.
+            bool isLapEnd = PrimeSystems.Contains(timingSystem);
+            int index = isLapEnd ? 0 : GetIndex(timingSystem);
 
-            bool isLapEnd = timingSystem.Settings.Role == TimingSystemRole.Primary;
             DetectionEvent?.Invoke(timingSystem.Type, index, frequency, time, isLapEnd, peak);
         }
 
@@ -505,7 +565,9 @@ namespace Timing
             }
             return index;
         }
-        public bool SetListeningFrequencies(IEnumerable<ListeningFrequency> newFrequencies)
+
+        // pilotsOnly is for a change of pilots during a race: timers that go by channel then carry on as they are.
+        public bool SetListeningFrequencies(IEnumerable<ListeningFrequency> newFrequencies, bool pilotsOnly = false)
         {
             if (PrimeSystems.Length == 0)
                 return false;
@@ -515,6 +577,7 @@ namespace Timing
                 ListeningFrequency[] ordered = newFrequencies.Distinct().OrderBy(i => i.Frequency).ToArray();
 
                 LastListeningFrequencies = ordered;
+                Dictionary<ITimingSystem, ListeningFrequency[]> assigned = SplitSystems.ToDictionary(s => s, s => ordered);
 
                 Logger.TimingLog.LogCall(this, string.Join(", ", ordered.Select(r => r.ToString())));
 
@@ -532,6 +595,11 @@ namespace Timing
                     if (prime == null)
                         return false;
 
+                    assigned[prime] = orderedSplit.ToArray();
+                    index++;
+                    if (pilotsOnly && prime is not IPilotAware)
+                        continue;
+
                     OnDataSent?.Invoke();
 
                     Logger.TimingLog.Log(this, prime.ToString() + ".SetFrequencies ", string.Join(", ", orderedSplit.Select(r => r.ToString())));
@@ -541,13 +609,12 @@ namespace Timing
                     {
                         OnDataReceived?.Invoke(prime);
                     }
-
-                    index++;
                 }
+                frequenciesOf = assigned;
 
                 if (setOk)
                 {
-                    foreach (ITimingSystem aux in SplitSystems)
+                    foreach (ITimingSystem aux in SplitSystems.Where(s => !pilotsOnly || s is IPilotAware))
                     {
                         Logger.TimingLog.Log(this, aux.ToString() + ".SetFrequencies ", string.Join(", ", ordered.Select(r => r.ToString())));
                         if (aux.SetListeningFrequencies(ordered))

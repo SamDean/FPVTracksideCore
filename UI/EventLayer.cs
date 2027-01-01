@@ -1054,7 +1054,9 @@ namespace UI
 
                 workQueueStartStopRace.Enqueue(() =>
                 {
-                    if (!wait.WaitOne(TimeSpan.FromSeconds(20)))
+                    DateTime giveUp = DateTime.Now.AddSeconds(20);
+                    while (!wait.WaitOne(50) && DateTime.Now < giveUp && !EventManager.RaceManager.StartAborted) ;
+                    if (DateTime.Now >= giveUp)
                     {
                         EventManager.RaceManager.CancelRaceStart(true);
                     }
@@ -1126,8 +1128,10 @@ namespace UI
 
                 workQueueStartStopRace.Enqueue(() =>
                 {
-                    EventManager.RaceManager.PreRaceStart();
-                    EventManager.RaceManager.StartRaceInLessThan(TimeSpan.Zero, TimeSpan.Zero);
+                    if (!EventManager.RaceManager.PreRaceStart() || !EventManager.RaceManager.StartRaceInLessThan(TimeSpan.Zero, TimeSpan.Zero))
+                    {
+                        EventManager.RaceManager.CancelRaceStart(true);
+                    }
                     ControlButtons.UpdateControlButtons();
                 });
             }
@@ -1139,6 +1143,8 @@ namespace UI
         public void StopRace()
         {
             workQueueStartStopRace.Clear();
+            // A start has that queue to itself until it is over.
+            EventManager.RaceManager.AbortRaceStart();
             workQueueStartStopRace.Enqueue(() =>
             {
                 if (EventManager.RaceManager.PreRaceStartDelay)

@@ -93,6 +93,11 @@ namespace Timing
         Abort
     }
 
+    // Times pilots rather than channels, as a simulator does, so it has to know when they change during a race.
+    public interface IPilotAware
+    {
+    }
+
     public interface ITimingSystem : IDisposable
     {
         TimingSystemType Type { get; }
