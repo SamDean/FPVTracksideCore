@@ -81,7 +81,13 @@ namespace Webb.Api
                 return AppState();
             }, "The same as the toggle-view keyboard shortcut for that group (group 1 is the first).");
 
-            Get("video", "Video", "Where to find each channel's live video", typeof(LiveVideoDto), r => LiveVideo(),
+            Get("video", "Video", "Where to find each channel's live video", typeof(LiveVideoDto), r =>
+            {
+                // Anyone at the venue may watch, but not a website open in their browser.
+                if (!ApiAuth.IsSameSiteRequest(r.Context.Request))
+                    throw new ApiException(403, "forbidden", "live video is only for FPVTrackside's own pages");
+                return LiveVideo();
+            },
                 "Starts the cameras streaming to browsers and keeps them going for 15 seconds, so ask again every few seconds while showing video. Connect to `http://<this machine>:<port>/<path>/whep` (WHEP, WebRTC). `port` is 0 while the video server starts. Several channels can share one path: each is the part of the picture given by `x`, `y`, `width` and `height`.");
 
             Get("app/commands", ui, "Every command the window can run", typeof(AppCommandInfo), r => Commands().Select(c => new AppCommandInfo { Name = c.Name, Group = c.Group, Summary = c.Summary, RaceControl = c.RaceControl }).ToList(), array: true,

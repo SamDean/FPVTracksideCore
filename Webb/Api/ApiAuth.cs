@@ -84,11 +84,12 @@ namespace Webb.Api
             if (!IsLocal(context))
                 return false;
 
-            string fetchSite = context.Request.Headers["Sec-Fetch-Site"];
-            string origin = context.Request.Headers["Origin"];
-            string host = context.Request.Headers["Host"];
-            return IsSameSiteRequest(fetchSite, origin, host, context.Request.Url?.Scheme ?? "http")
-                && NamesThisMachine(context.Request.Url?.Host);
+            return IsSameSiteRequest(context.Request) && NamesThisMachine(context.Request.Url?.Host);
+        }
+
+        public static bool IsSameSiteRequest(HttpListenerRequest request)
+        {
+            return IsSameSiteRequest(request.Headers["Sec-Fetch-Site"], request.Headers["Origin"], request.Headers["Host"], request.Url?.Scheme ?? "http");
         }
 
         // A browser marks every request with where it came from. Programs

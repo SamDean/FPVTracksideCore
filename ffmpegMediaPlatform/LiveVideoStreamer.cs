@@ -106,8 +106,6 @@ namespace FfmpegMediaPlatform
             private const int MaxHeight = 720;
             private static readonly TimeSpan retryDelay = TimeSpan.FromSeconds(3);
 
-            private static int count;
-
             private readonly FrameSource source;
             private readonly LiveVideoServer server;
             private readonly Stopwatch clock = Stopwatch.StartNew();
@@ -122,7 +120,8 @@ namespace FfmpegMediaPlatform
             {
                 this.source = source;
                 this.server = server;
-                Path = "camera-" + Interlocked.Increment(ref count);
+                // Only GET /video gives this out, so other websites can't guess it.
+                Path = "camera-" + Guid.NewGuid().ToString("N");
                 new Thread(Run) { Name = "Live video " + source.VideoConfig.DeviceName, IsBackground = true }.Start();
             }
 

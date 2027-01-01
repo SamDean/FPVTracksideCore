@@ -4,6 +4,7 @@ using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Threading;
 using Tools;
 
@@ -15,11 +16,16 @@ namespace FfmpegMediaPlatform
     /// </summary>
     public sealed class LiveVideoServer : IDisposable
     {
+        private const string PublisherName = "fpvtrackside";
+
         private readonly string directory;
         private readonly object locker = new object();
         private Process process;
         private DateTime retryAfter;
         private volatile int webRtcPort;
+
+        // Being on this PC isn't enough to publish: a web page open in its browser is too.
+        private readonly string password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
 
         public int RtspPort { get; private set; }
         /// <summary>0 until the server is up. Never waits, so the UI thread can read it.</summary>
@@ -41,7 +47,7 @@ namespace FfmpegMediaPlatform
 
         public string PublishUrl(string name)
         {
-            return "rtsp://127.0.0.1:" + RtspPort + "/" + name;
+            return "rtsp://" + PublisherName + ":" + password + "@127.0.0.1:" + RtspPort + "/" + name;
         }
 
         /// <summary>Starts the server, or restarts it if it stopped. False when it can't run.</summary>
@@ -69,7 +75,7 @@ namespace FfmpegMediaPlatform
                     int port = FreePort(ProtocolType.Tcp);
                     Directory.CreateDirectory(directory);
                     string config = Path.Combine(directory, "mediamtx.yml");
-                    File.WriteAllText(config, Config(RtspPort, port, FreePort(ProtocolType.Udp)));
+                    File.WriteAllText(config, Config(RtspPort, port, FreePort(ProtocolType.Udp), password));
 
                     process?.Dispose();
                     process = new Process
@@ -102,14 +108,15 @@ namespace FfmpegMediaPlatform
             }
         }
 
-        public static string Config(int rtspPort, int webRtcPort, int udpPort)
+        public static string Config(int rtspPort, int webRtcPort, int udpPort, string password)
         {
             return string.Join("\n", new[]
             {
                 "logLevel: warn",
                 "authMethod: internal",
                 "authInternalUsers:",
-                "- user: any",
+                "- user: " + PublisherName,
+                "  pass: " + password,
                 "  ips: ['127.0.0.1', '::1']",
                 "  permissions:",
                 "  - action: publish",
@@ -131,8 +138,10 @@ namespace FfmpegMediaPlatform
                 "webrtcAddress: :" + webRtcPort,
                 "webrtcLocalUDPAddress: :" + udpPort,
                 "webrtcIPsFromInterfaces: yes",
+                "pathDefaults:",
+                "  overridePublisher: no",
                 "paths:",
-                "  all_others:",
+                "  '~^camera-[0-9a-f]+$':",
                 "",
             });
         }
