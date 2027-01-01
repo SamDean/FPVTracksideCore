@@ -176,7 +176,17 @@ namespace Spreadsheets
                 if (sheet != null)
                 {
                     Logger.Sheets.Log(this, "Calculate");
-                    sheet.RecalculateAllFormulas();
+                    try
+                    {
+                        // This tab can depend on what the others work out.
+                        workbook.RecalculateAllFormulas();
+                    }
+                    catch (Exception e)
+                    {
+                        // Something on another tab that can't be read needn't stop this one.
+                        Logger.Sheets.LogException(this, e);
+                        sheet.RecalculateAllFormulas();
+                    }
                     return true;
                 }
             }

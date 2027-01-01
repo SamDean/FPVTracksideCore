@@ -104,6 +104,35 @@ namespace UI.Tests
             Assert.Equal(answer, sheet.GetText(9, 9));
         }
 
+        // A bracket can work things out on another tab, from results on the first.
+        [Fact]
+        public void FormulasOnOtherTabsAreWorkedOutToo()
+        {
+            FileInfo file = new FileInfo(Path.Combine(data.FullName, "tabs.xlsx"));
+            using (OpenSheet results = new OpenSheet())
+            {
+                results.Open(file, "FPVTrackside");
+                results.SetValue(1, 1, 2);
+                results.Save();
+            }
+            using (OpenSheet other = new OpenSheet())
+            {
+                other.Open(file, "Working out");
+                other.SetFormula(1, 1, "FPVTrackside!A1*10");
+                other.Save();
+            }
+            using OpenSheet sheet = new OpenSheet();
+            Assert.True(sheet.Open(file, "FPVTrackside", false));
+            sheet.SetFormula(1, 2, "'Working out'!A1+1");
+            sheet.SetFormula(1, 3, "INDIRECT(\"'Working out'!A1\")");
+            Assert.True(sheet.Calculate());
+            Assert.Equal(("21", "20"), (sheet.GetText(1, 2), sheet.GetText(1, 3)));
+
+            sheet.SetValue(1, 1, 5);
+            Assert.True(sheet.Calculate());
+            Assert.Equal(("51", "50"), (sheet.GetText(1, 2), sheet.GetText(1, 3)));
+        }
+
         // Its saved date is written in a way the spreadsheet library refuses.
         [Fact]
         public void TranslationsOpenAndSave()
