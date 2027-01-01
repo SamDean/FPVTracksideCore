@@ -50,6 +50,18 @@ class CacheItem
 
     getJSON()
     {
-        return JSON.parse(this.string);
+        // The pages are built as HTML, and anyone at the venue may have typed the names in them.
+        return JSON.parse(this.string, (key, value) => typeof value === 'string' ? escapeHTML(value) : value);
     }
+}
+
+function escapeHTML(text)
+{
+    return text.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+}
+
+// For text that is drawn rather than put in the page.
+function unescapeHTML(text)
+{
+    return text.replace(/&#(\d+);/g, (match, code) => String.fromCharCode(code));
 }

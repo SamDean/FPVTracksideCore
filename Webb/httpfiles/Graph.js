@@ -128,6 +128,6 @@ class Path
         ctx.stroke();
 
         ctx.fillStyle = this.color;
-        ctx.fillText(this.name, dx, dy);
+        ctx.fillText(unescapeHTML(this.name), dx, dy);
     }
 }

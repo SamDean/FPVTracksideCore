@@ -70,6 +70,9 @@ namespace FPVMacsideCore
 
         public void Speak(string text)
         {
+            // A name starting with a dash would be taken for an option.
+            text = text.TrimStart('-', ' ');
+
             ProcessStartInfo psi = new ProcessStartInfo("/usr/bin/say");
 
             if (wordsPerMinute > 0)
