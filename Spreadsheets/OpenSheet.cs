@@ -67,7 +67,7 @@ namespace Spreadsheets
             {
                 file = excelFile;
                 file.Refresh();
-                workbook = excelFile.Exists ? Load(excelFile) : new XLWorkbook();
+                workbook = MoreFunctions.AddTo(excelFile.Exists ? Load(excelFile) : new XLWorkbook());
                 sheet = workbook.Worksheets.FirstOrDefault(s => s.Name.ToLower() == sheetname.ToLower());
 
                 if (sheet == null && createIfMissing)

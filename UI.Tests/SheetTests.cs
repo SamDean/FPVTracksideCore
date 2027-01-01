@@ -43,6 +43,63 @@ namespace UI.Tests
             Assert.Equal(excel, Read());
         }
 
+        // Those ClosedXML lacks. The answers are Excel's.
+        [Theory]
+        [InlineData("IFNA(VLOOKUP(\"zz\",D1:E4,2,FALSE),\"none\")", "none")]
+        [InlineData("IFNA(A1,9)", "1")]
+        [InlineData("_xlfn.IFS(A1>5,\"a\",TRUE,\"b\")", "b")]
+        [InlineData("SWITCH(A1,1,\"one\",\"other\")", "one")]
+        [InlineData("SWITCH(\"B\",\"a\",1,\"b\",2)", "2")]
+        [InlineData("CHOOSE(2,\"x\",\"y\")", "y")]
+        [InlineData("SUM(CHOOSE(2,A1:C1,A2:C2))", "15")]
+        [InlineData("LOOKUP(2.5,A1:C1,A2:C2)", "5")]
+        [InlineData("LOOKUP(\"cat\",D1:D4,E1:E4)", "3")]
+        [InlineData("XLOOKUP(\"b\",D1:D4,E1:E4)", "2")]
+        [InlineData("XLOOKUP(\"z\",D1:D4,E1:E4,\"none\")", "none")]
+        [InlineData("OFFSET(A1,1,1)", "5")]
+        [InlineData("SUM(OFFSET(A1,0,0,2,1))", "5")]
+        [InlineData("SUM(OFFSET(B2,-1,-1,,2))", "3")]
+        [InlineData("INDIRECT(\"B2\")", "5")]
+        [InlineData("INDIRECT(\"A\"&2)", "4")]
+        [InlineData("SUM(INDIRECT(\"'Sheet1'!$A$1:$C$1\"))", "6")]
+        [InlineData("ADDRESS(1,2)", "$B$1")]
+        [InlineData("ADDRESS(3,28,4)", "AB3")]
+        [InlineData("ADDRESS(1,1,1,TRUE,\"Heat 1\")", "'Heat 1'!$A$1")]
+        [InlineData("INDIRECT(ADDRESS(2,3))", "6")]
+        [InlineData("RANK(A1,A1:C1)", "3")]
+        [InlineData("RANK(A1,A1:C1,1)", "1")]
+        [InlineData("RANK.EQ(B1,A1:C1,0)", "2")]
+        [InlineData("RANK.AVG(7,G1:G3)", "1.5")]
+        [InlineData("RANK(7,G1:G3)", "1")]
+        [InlineData("SMALL(A1:C1,2)", "2")]
+        [InlineData("AVERAGEIF(A1:C1,\">1\")", "2.5")]
+        [InlineData("AVERAGEIF(D1:D4,\"b\",E1)", "2")]
+        [InlineData("AVERAGEIFS(E1:E4,E1:E4,\">1\",D1:D4,\"<>d\")", "2.5")]
+        [InlineData("MAXIFS(A2:C2,A1:C1,\"<3\")", "5")]
+        [InlineData("MAXIFS(E:E,D:D,\"a*\")", "1")]
+        [InlineData("MINIFS(A2:C2,A1:C1,\">1\")", "5")]
+        [InlineData("AGGREGATE(14,6,A1:C1,1)", "3")]
+        [InlineData("AGGREGATE(15,6,A1:C1,2)", "2")]
+        [InlineData("AGGREGATE(9,6,A1:C1,H1)", "6")]
+        [InlineData("XOR(TRUE,FALSE)", "1")]
+        [InlineData("XOR(TRUE,TRUE)", "0")]
+        [InlineData("IF(ISERROR(SMALL(A1:C1,9)),\"few\",\"\")", "few")]
+        public void OtherFunctionsGiveExcelsAnswers(string formula, string answer)
+        {
+            using OpenSheet sheet = new OpenSheet();
+            sheet.Open(new FileInfo(Path.Combine(data.FullName, "new.xlsx")), "Sheet1");
+            for (int i = 0; i < 6; i++) sheet.SetValue(1 + i / 3, 1 + i % 3, i + 1);
+            for (int i = 0; i < 4; i++) sheet.SetValue(i + 1, 4, "abcd".Substring(i, 1));
+            // Worked out themselves, and further on than the formula that asks for them.
+            for (int i = 0; i < 4; i++) sheet.SetFormula(i + 1, 5, "ROW()*COUNT(J" + (i + 20) + ")");
+            for (int i = 0; i < 4; i++) sheet.SetFormula(i + 20, 10, "1+" + i);
+            foreach ((int row, int points) in new[] { (1, 7), (2, 7), (3, 2) }) sheet.SetValue(row, 7, points);
+            sheet.SetFormula(1, 8, "1/0");
+            sheet.SetFormula(9, 9, formula);
+            Assert.True(sheet.Calculate());
+            Assert.Equal(answer, sheet.GetText(9, 9));
+        }
+
         // Its saved date is written in a way the spreadsheet library refuses.
         [Fact]
         public void TranslationsOpenAndSave()

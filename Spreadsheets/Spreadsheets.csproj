@@ -9,6 +9,8 @@
 
 
   <ItemGroup>
+    <PackageReference Include="Krafs.Publicizer" Version="2.3.2" PrivateAssets="all" />
+    <Publicize Include="ClosedXML" />
     <PackageReference Include="ClosedXML" Version="0.105.1" />
   </ItemGroup>
 
