@@ -60,6 +60,24 @@ namespace RaceLib
         }
     }
 
+    public enum TrainingRankBy
+    {
+        BestLap,
+        // The fastest run of laps in a row.
+        BestLaps,
+        MostLaps,
+        MostPacks
+    }
+
+    // Each viewer's own choice, so it isn't saved.
+    public class TrainingRanking
+    {
+        public TrainingRankBy RankBy { get; set; } = TrainingRankBy.BestLap;
+
+        // For BestLaps.
+        public int Laps { get; set; } = 3;
+    }
+
     public class TrainingCrossing
     {
         public Guid PilotId { get; set; }
@@ -78,18 +96,27 @@ namespace RaceLib
         public TimeSpan? Best { get; set; }
         public TimeSpan? Adjusted { get; set; }
 
-        // Null without a lap. Shared on equal adjusted times.
+        // The fastest run of laps in a row, when ranked by it. Never across a change of pack.
+        public TimeSpan? BestRun { get; set; }
+        public TimeSpan? AdjustedRun { get; set; }
+
+        // Null with nothing to rank by. Shared when level.
         public int? Position { get; set; }
 
-        // Between adjusted times. Null at the top, the bottom and without a lap.
+        // Between adjusted times. Null at the top, the bottom, without a position and when ranked by a count.
         public TimeSpan? GapUp { get; set; }
         public TimeSpan? GapDown { get; set; }
+
+        // The same for laps or packs, when ranked by those.
+        public int? CountUp { get; set; }
+        public int? CountDown { get; set; }
     }
 
     public static class TrainingLeaderboard
     {
-        public static List<TrainingStanding> Calculate(IEnumerable<Guid> pilots, IEnumerable<TrainingCrossing> crossings, IReadOnlyDictionary<Guid, TrainingPilotSettings> settings)
+        public static List<TrainingStanding> Calculate(IEnumerable<Guid> pilots, IEnumerable<TrainingCrossing> crossings, IReadOnlyDictionary<Guid, TrainingPilotSettings> settings, TrainingRanking ranking = null)
         {
+            ranking = ranking ?? new TrainingRanking();
             ILookup<Guid, TrainingCrossing> byPilot = crossings.ToLookup(c => c.PilotId);
             List<TrainingStanding> standings = pilots.Union(byPilot.Select(g => g.Key)).Select(id =>
             {
@@ -97,37 +124,63 @@ namespace RaceLib
                 if (!settings.TryGetValue(id, out mine))
                     mine = new TrainingPilotSettings();
                 TrainingCrossing[] flown = byPilot[id].OrderBy(c => c.Time).ToArray();
-                TimeSpan[] laps = flown.Where(c => c.Lap.HasValue).Select(c => c.Lap.Value).ToArray();
+                List<List<TimeSpan>> packs = Packs(flown, TimeSpan.FromSeconds(mine.PackTimeSeconds));
+                TimeSpan[] laps = packs.SelectMany(p => p).ToArray();
                 TimeSpan? best = laps.Any() ? laps.Min() : (TimeSpan?)null;
+                TimeSpan? run = ranking.RankBy == TrainingRankBy.BestLaps ? BestRun(packs, ranking.Laps) : null;
                 return new TrainingStanding
                 {
                     PilotId = id,
                     Settings = mine,
                     Laps = laps.Length,
-                    Packs = CountPacks(flown, TimeSpan.FromSeconds(mine.PackTimeSeconds)),
+                    Packs = packs.Count,
                     Best = best,
                     Adjusted = best / mine.Scale,
+                    BestRun = run,
+                    AdjustedRun = run / mine.Scale,
                 };
-            }).OrderBy(s => s.Adjusted ?? TimeSpan.MaxValue).ToList();
+            }).ToList();
 
-            TrainingStanding[] ranked = standings.Where(s => s.Adjusted.HasValue).ToArray();
+            bool counts = ranking.RankBy == TrainingRankBy.MostLaps || ranking.RankBy == TrainingRankBy.MostPacks;
+            Func<TrainingStanding, int> count = s => ranking.RankBy == TrainingRankBy.MostPacks ? s.Packs : s.Laps;
+            Func<TrainingStanding, TimeSpan?> time = s => ranking.RankBy == TrainingRankBy.BestLaps ? s.AdjustedRun : s.Adjusted;
+            // Lower is better. Null isn't ranked.
+            Func<TrainingStanding, long?> score = s => counts ? (count(s) > 0 ? -count(s) : (long?)null) : time(s)?.Ticks;
+            standings = standings.OrderBy(s => score(s) ?? long.MaxValue).ThenBy(s => s.Adjusted ?? TimeSpan.MaxValue).ToList();
+
+            TrainingStanding[] ranked = standings.Where(s => score(s).HasValue).ToArray();
             for (int i = 0; i < ranked.Length; i++)
             {
-                bool tied = i > 0 && ranked[i].Adjusted == ranked[i - 1].Adjusted;
+                bool tied = i > 0 && score(ranked[i]) == score(ranked[i - 1]);
                 ranked[i].Position = tied ? ranked[i - 1].Position : i + 1;
-                if (i > 0)
-                    ranked[i].GapUp = ranked[i].Adjusted - ranked[i - 1].Adjusted;
-                if (i < ranked.Length - 1)
-                    ranked[i].GapDown = ranked[i + 1].Adjusted - ranked[i].Adjusted;
+                if (i == 0)
+                    continue;
+                long gap = score(ranked[i]).Value - score(ranked[i - 1]).Value;
+                if (counts)
+                    ranked[i].CountUp = ranked[i - 1].CountDown = (int)gap;
+                else
+                    ranked[i].GapUp = ranked[i - 1].GapDown = TimeSpan.FromTicks(gap);
             }
             return standings;
         }
 
-        private static int CountPacks(TrainingCrossing[] flown, TimeSpan packTime)
+        // The laps of each pack. The crossing after a stop starts a pack, and the time stopped isn't a lap.
+        private static List<List<TimeSpan>> Packs(TrainingCrossing[] flown, TimeSpan packTime)
         {
-            if (flown.Length == 0)
-                return 0;
-            return 1 + flown.Zip(flown.Skip(1), (a, b) => b.Time - a.Time).Count(gap => gap > packTime);
+            List<List<TimeSpan>> packs = new List<List<TimeSpan>>();
+            for (int i = 0; i < flown.Length; i++)
+            {
+                if (i == 0 || flown[i].Time - flown[i - 1].Time > packTime)
+                    packs.Add(new List<TimeSpan>());
+                else if (flown[i].Lap.HasValue)
+                    packs.Last().Add(flown[i].Lap.Value);
+            }
+            return packs;
+        }
+
+        private static TimeSpan? BestRun(List<List<TimeSpan>> packs, int laps)
+        {
+            return packs.SelectMany(p => Enumerable.Range(0, Math.Max(0, p.Count - laps + 1)).Select(i => (TimeSpan?)TimeSpan.FromTicks(p.Skip(i).Take(laps).Sum(l => l.Ticks)))).Min();
         }
 
         // The crossings flown in training rounds on one day, or on the latest day with any.

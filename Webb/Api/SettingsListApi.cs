@@ -184,7 +184,7 @@ namespace Webb.Api
         private void RefuseWhileRacing(bool locked)
         {
             if (locked && (RaceManager.RaceRunning || RaceManager.PreRaceStartDelay))
-                throw ApiException.Conflict("this can't be changed while a race is running");
+                throw ApiException.Conflict(eventManager?.Training.Active == true ? "pause training to change this" : "this can't be changed while a race is running");
         }
     }
 }

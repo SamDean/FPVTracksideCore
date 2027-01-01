@@ -374,7 +374,7 @@ namespace Webb.Api
             // These also work on the event selection screen.
             HashSet<string> withoutEvent = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "GET ", "GET app/events", "POST app/events", "POST app/events/{eventId}/open",
+                "GET ", "GET app/events", "POST app/events", "POST app/events/{eventId}/open", "POST training/open",
             };
             foreach (ApiRoute route in router.Routes)
             {

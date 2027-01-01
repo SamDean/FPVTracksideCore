@@ -629,7 +629,9 @@ namespace Webb.Api
         // after the response has been sent.
         private void LeaveEvent(Action action)
         {
-            if (eventManager != null && RaceManager.RaceRunning)
+            if (eventManager != null && eventManager.Training.Active)
+                eventManager.Training.Pause();
+            else if (eventManager != null && RaceManager.RaceRunning)
                 throw ApiException.Conflict("a race is running");
             Task.Delay(500).ContinueWith(_ =>
             {
@@ -645,7 +647,7 @@ namespace Webb.Api
             using (IDatabase db = DatabaseFactory.Open(Guid.Empty))
             {
                 return db.GetSimpleEvents()
-                    .Where(e => e.Enabled)
+                    .Where(e => e.Enabled && e.ID != TrainingSession.EventId)
                     .OrderByDescending(e => e.Start)
                     .Select(e => new EventListItemDto { Id = e.ID, Name = e.Name, Start = e.Start, Open = eventManager != null && e.ID == eventManager.EventId })
                     .ToList();

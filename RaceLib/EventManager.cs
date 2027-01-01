@@ -62,6 +62,7 @@ namespace RaceLib
         public TrackFlightPath FlightPath { get; set; }
 
         public GameManager GameManager { get; set; }
+        public TrainingSession Training { get; private set; }
         public RaceStringFormatter RaceStringFormatter { get; private set; }
         public ExternalRaceProvider[] ExternalRaceProviders { get; set; }
 
@@ -90,6 +91,7 @@ namespace RaceLib
             RoundManager = new RoundManager(this);
             SpeedRecordManager = new SpeedRecordManager(RaceManager);
             GameManager = new GameManager(this);
+            Training = new TrainingSession(this);
         }
 
         public void Dispose()
@@ -561,6 +563,8 @@ namespace RaceLib
             {
                 GameManager.Update(gameTime);
             }
+
+            Training.Update();
         }
 
         public void SetChannelColors(IEnumerable<Microsoft.Xna.Framework.Color> colors)

@@ -21,6 +21,10 @@ Decisions made with Sam on 2027-01-01. Where this differs from older notes, this
 
 ## Rules for training
 
+- **Its own section:** no event, race, length or start button. Timing starts when it is opened and a pilot is on a channel, and goes on until paused. Before this, training meant a fake event with a race that lasted for ever.
+- **Channels:** pilots take, swap and leave channels while others fly. Laps stay with whoever flew them.
+- **Ranking:** a toggle on the training page, each viewer's own, not a setting: fastest lap, 3 laps in a row, most laps, most packs. The handicap applies to times, not counts. Race ranking keeps the original options.
+- **Handicap and packs** show only in training.
 - **Packs flown:** starts at 1 with a pilot's first lap of the session. Each gap between laps longer than the pilot's pack time adds one.
 - **Pack time:** per pilot, in seconds, kept between events. Default 120 until set.
 - **Scale:** per pilot, kept between events, default 1. Adjusted time = real time / scale, so 1.3 turns 26.00 into 20.00.

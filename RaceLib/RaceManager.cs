@@ -526,7 +526,8 @@ namespace RaceLib
             if (currentRace == null)
                 return false;
 
-            if (RaceStarted)
+            // Training never stops, so pilots come and go while it runs.
+            if (RaceStarted && EventType != EventTypes.Training)
             {
                 return false;
             }

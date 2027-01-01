@@ -77,6 +77,47 @@ namespace UI.Tests
         }
 
         [Fact]
+        public void TheTimeSpentChangingPacksIsNotALap()
+        {
+            var me = Calculate(Fly(alex, 0, 25, 50, 250, 275)).Single(s => s.PilotId == alex);
+            Assert.Equal((3, 2), (me.Laps, me.Packs));
+        }
+
+        private static List<TrainingStanding> Ranked(IEnumerable<TrainingCrossing> crossings, TrainingRankBy by, int laps = 3)
+        {
+            var settings = new Dictionary<Guid, TrainingPilotSettings> { { sam, new TrainingPilotSettings { Scale = 1.5 } } };
+            return TrainingLeaderboard.Calculate(new[] { alex, sam, kit }, crossings, settings, new TrainingRanking { RankBy = by, Laps = laps });
+        }
+
+        [Fact]
+        public void RanksByTheFastestLapsInARowWithinAPack()
+        {
+            // Alex's two fastest pairs are split by a change of pack. Kit never flew three.
+            var board = Ranked(Fly(alex, 0, 30, 50, 250, 270, 300, 330).Concat(Fly(sam, 0, 30, 60, 90)).Concat(Fly(kit, 0, 10, 20)), TrainingRankBy.BestLaps);
+
+            Assert.Equal(new[] { sam, alex, kit }, board.Select(s => s.PilotId));
+            Assert.Equal((TimeSpan.FromSeconds(90), TimeSpan.FromSeconds(60)), (board[0].BestRun.Value, board[0].AdjustedRun.Value));
+            Assert.Equal(TimeSpan.FromSeconds(80), board[1].BestRun);
+            Assert.Equal(TimeSpan.FromSeconds(20), board[1].GapUp);
+            Assert.Null(board[2].Position);
+        }
+
+        [Fact]
+        public void RanksByHowMuchWasFlownWithoutTheHandicap()
+        {
+            var flown = Fly(alex, 0, 30, 60, 90).Concat(Fly(sam, 0, 30, 250, 280, 500)).Concat(Fly(kit, 0, 31, 62, 93)).ToArray();
+
+            var laps = Ranked(flown, TrainingRankBy.MostLaps);
+            Assert.Equal(new[] { alex, kit, sam }, laps.Select(s => s.PilotId));
+            Assert.Equal(new int?[] { 1, 1, 3 }, laps.Select(s => s.Position));
+            Assert.Equal((0, 1), (laps[1].CountUp.Value, laps[1].CountDown.Value));
+            Assert.Null(laps[1].GapUp);
+
+            var packs = Ranked(flown, TrainingRankBy.MostPacks);
+            Assert.Equal((sam, 3, 2), (packs[0].PilotId, packs[0].Packs, packs[0].CountDown.Value));
+        }
+
+        [Fact]
         public void SettingsAreKeptAndChangeOneAtATime()
         {
             DirectoryInfo previous = IOTools.WorkingDirectory;
