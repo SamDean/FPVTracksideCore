@@ -761,6 +761,8 @@ namespace UI
             EventStore.Add(newEvent, layer.Profile);
         }
 
+        public bool SavePilotPhoto(Pilot pilot, byte[] image) { return PilotPhotoStore.Save(pilot, image); }
+
         public void OpenEvent(Guid eventId)
         {
             if (layer.LayerStack.Game is BaseGame game)

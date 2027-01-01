@@ -90,6 +90,9 @@ namespace Webb
         // and data. The API adds race, tab, scene, view and sound commands.
         IEnumerable<AppCommand> Commands { get; }
 
+        // Saves a picture and points the pilot at it, without storing the pilot. False if it isn't a picture.
+        bool SavePilotPhoto(Pilot pilot, byte[] image);
+
         // Leaving the event. These dispose the web server, so the API calls
         // them after the response has gone (as with OpenEvent).
         void BackToEventSelector();

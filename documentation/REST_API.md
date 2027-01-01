@@ -148,9 +148,10 @@ All paths are under `/api/v1`. **W** = changes data.
 |---|---|---|
 | `GET /pilots` | | Every pilot in the event, with their default channel |
 | `GET /pilots/database` | | Every pilot FPVTrackside knows (its pilot database, across events), each with `inEvent` |
-| `POST /pilots` | W | Add a pilot (`name`, optional `channel`). An existing pilot of that name is reused |
+| `POST /pilots` | W | Add a pilot (`name`, optional `channel`). An existing pilot of that name is reused, including one who has only trained |
 | `GET /pilots/{pilot}` | | One pilot (ID or name) |
-| `PATCH /pilots/{pilot}` | W | Name, first/last name, Discord ID, aircraft, catch phrase, practice pilot, Velocidrone ID, default channel |
+| `PATCH /pilots/{pilot}` | W | Name, how it is spoken (`phonetic`), first/last name, Discord ID, aircraft, catch phrase, practice pilot, Velocidrone ID, default channel |
+| `PUT /pilots/{pilot}/photo` | W | Set the picture: `image`, a JPEG, PNG or WebP in base64, up to 10 MB. Made smaller and saved without hidden details such as where it was taken |
 | `DELETE /pilots/{pilot}` | W | Take a pilot off the event's list (their flown races are kept) |
 | `GET /pilot-photos/{pilotId}` (not under `/api/v1`) | | The picture or MP4 clip itself. Use the address in the pilot's `photo`, which is null when there is none |
 | `GET /pilots/{pilot}/races` | | Every race the pilot is in |
@@ -289,7 +290,7 @@ Until it is shared, only the FPVTrackside machine can connect.
 | `POST /training/open` | W | Go to training, which needs no event or race set up. Brings the open event's pilots along. Timing starts by itself. Go back by opening an event. Both need an Admin |
 | `POST /training/pause`, `/training/resume` | W | Stop timing, and start again |
 | `PUT /training/channels/{channel}` | W | Who is flying on a channel (`pilot`, or null to free it), at any time. Laps stay with whoever flew them. With `selfRegister` on, anyone at the venue may take a free channel or leave one |
-| `PATCH /training` | W | `selfRegister`: let pilots put themselves on a channel without signing in. Off until turned on |
+| `PATCH /training` | W | `selfRegister`: while training is open, let people add themselves (`POST /pilots`), enter their details and picture, and take a free channel, all without signing in. Off until turned on |
 | `PATCH /training/pilots/{pilot}` | | Set a pilot's `scale` (0.5 to 3) or `packTimeSeconds` (10 to 3600). Open to anyone at the venue, so pilots can set their own. Kept between events in `Training.json` |
 
 A pack is counted with a pilot's first lap of the day, and again whenever the gap between two of their laps is longer than their pack time. Only rounds of type `Training` count.

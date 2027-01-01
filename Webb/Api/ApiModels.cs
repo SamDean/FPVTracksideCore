@@ -108,6 +108,7 @@ namespace Webb.Api
     {
         [Doc("Pilot ID.")] public Guid Id { get; set; }
         [Doc("Name (callsign) as shown in FPVTrackside.")] public string Name { get; set; }
+        [Doc("How text to speech says the name.")] public string Phonetic { get; set; }
         [Doc("First name.")] public string FirstName { get; set; }
         [Doc("Last name.")] public string LastName { get; set; }
         [Doc("Discord user ID.")] public string DiscordId { get; set; }
@@ -308,6 +309,7 @@ namespace Webb.Api
     public class PilotPatchRequest
     {
         [Doc("Name (callsign).")] public string Name { get; set; }
+        [Doc("How text to speech says the name.")] public string Phonetic { get; set; }
         [Doc("First name.")] public string FirstName { get; set; }
         [Doc("Last name.")] public string LastName { get; set; }
         [Doc("Discord user ID.")] public string DiscordId { get; set; }
@@ -317,6 +319,12 @@ namespace Webb.Api
         [Doc("Velocidrone user ID.")] public string VelocidroneUid { get; set; }
         [Doc("Default channel for the event (label, frequency or ID).")] public string Channel { get; set; }
         [Doc("An external system's ID (0 clears it).")] public int? ExternalId { get; set; }
+    }
+
+    [Doc("A picture of a pilot.")]
+    public class PilotPhotoRequest
+    {
+        [Doc("The picture file, in base64, up to 10 MB.", Required = true)] public string Image { get; set; }
     }
 
     [Doc("A new, empty round.")]

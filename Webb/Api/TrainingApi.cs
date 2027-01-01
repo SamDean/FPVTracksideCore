@@ -52,7 +52,7 @@ namespace Webb.Api
                     Log("training channel " + channel.ToStringShort() + ": " + (pilot?.Name ?? "free") + ", without signing in, from " + ApiAuth.RemoteAddress(r.Context));
                 return Training(r);
             }, "Any time, also while others fly. Takes the pilot off the channel they were on, and whoever was on this one. Laps stay with whoever flew them. Needs the Operator role, unless `selfRegister` is on: then anyone at the venue may take a free channel or leave one.", role: ApiRole.None);
-            Write("PATCH", "training", tag, "Let pilots put themselves on a channel, or not", typeof(TrainingOptionsRequest), typeof(TrainingDto), r =>
+            Write("PATCH", "training", tag, "Let pilots register themselves, or not", typeof(TrainingOptionsRequest), typeof(TrainingDto), r =>
             {
                 RequireRaceControl(r);
                 TrainingOptionsRequest body = r.BodyAs<TrainingOptionsRequest>();
@@ -79,11 +79,16 @@ namespace Webb.Api
         {
             if (r.Caller.Role >= ApiRole.Operator && MayControlRaces(r))
                 return false;
-            if (TrainingOptions.Read().SelfRegister && ApiAuth.IsFromOwnPage(r.Context.Request))
+            if (SelfRegisterOpen(r))
                 return true;
             ApiAuth.Require(r.Context, ApiRole.Operator);
             RequireRaceControl(r);
             return false;
+        }
+
+        private bool SelfRegisterOpen(ApiRequest r)
+        {
+            return eventManager.Training.Active && TrainingOptions.Read().SelfRegister && ApiAuth.IsFromOwnPage(r.Context.Request);
         }
 
         private TrainingSession OpenTraining()
@@ -193,7 +198,7 @@ namespace Webb.Api
         [Doc("Training is open, rather than a race event.")] public bool Active { get; set; }
         [Doc("What it is doing.", Values = new[] { "closed", "waiting", "timing", "paused" })] public string State { get; set; }
         [Doc("Why it is still waiting. Null otherwise.")] public string Problem { get; set; }
-        [Doc("Pilots may take a free channel, or leave one, without signing in.")] public bool SelfRegister { get; set; }
+        [Doc("Without signing in, people may add themselves, enter their own details and picture, and take a free channel or leave one.")] public bool SelfRegister { get; set; }
         [Doc("What this is ranked by.", Values = new[] { "BestLap", "BestLaps", "MostLaps", "MostPacks" })] public string RankBy { get; set; }
         [Doc("How many laps in a row BestLaps counts.")] public int RankLaps { get; set; }
         [Doc("Who is flying on which channel now.")] public List<TrainingSeatDto> Channels { get; set; }
@@ -231,7 +236,7 @@ namespace Webb.Api
     [Doc("The organiser's choices for training.")]
     public class TrainingOptionsRequest
     {
-        [Doc("Let pilots take a free channel, or leave one, without signing in.", Required = true)] public bool? SelfRegister { get; set; }
+        [Doc("Without signing in, let people add themselves, enter their own details and picture, and take a free channel or leave one.", Required = true)] public bool? SelfRegister { get; set; }
     }
 
     [Doc("Who flies on a channel from now on.")]

@@ -154,6 +154,10 @@ namespace UI.Tests
                 Assert.Equal(pilots[1], events.Training.Seat(middle, pilots[0], true));
                 Assert.Equal(before, Flying());
 
+                // Nor does freeing a channel empty the ones beside it.
+                Assert.Null(events.Training.Seat(middle, null, true));
+                Assert.Equal(before, Flying());
+
                 // While paused there is no race going on, but the channels are still theirs.
                 Race race = events.RaceManager.CurrentRace;
                 race.Start = DateTime.Now.AddMinutes(-1);

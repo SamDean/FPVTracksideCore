@@ -291,10 +291,13 @@ namespace Webb.Api
             Get("pilots", "Pilots", "List the event's pilots", typeof(PilotDto), r => eventManager.Event.Pilots.Where(p => ExternalIdFilter(r) == null || p.ExternalID == ExternalIdFilter(r)).OrderBy(p => p.Name).Select(ToDto).ToList(),
                 "Filter with ?externalId=.", array: true, query: new[] { "externalId" });
             Get("pilots/database", "Pilots", "List every pilot FPVTrackside knows (its pilot database), with whether each is in the event", typeof(PilotDto), PilotDatabase, array: true);
-            Write("POST", "pilots", "Pilots", "Add a pilot to the event", typeof(PilotCreateRequest), typeof(PilotDto), CreatePilot, status: 201);
+            Write("POST", "pilots", "Pilots", "Add a pilot to the event", typeof(PilotCreateRequest), typeof(PilotDto), CreatePilot, "Needs the Operator role, unless training is open with `selfRegister` on: then people at the venue add themselves.", status: 201, role: ApiRole.None);
             Get("pilots/{pilotId}", "Pilots", "Get a pilot", typeof(PilotDto), r => ToDto(PilotRef(r.Param("pilotId"))),
                 "pilotId may be the pilot's ID or exact name.");
-            Write("PATCH", "pilots/{pilotId}", "Pilots", "Change a pilot", typeof(PilotPatchRequest), typeof(PilotDto), PatchPilot);
+            Write("PATCH", "pilots/{pilotId}", "Pilots", "Change a pilot", typeof(PilotPatchRequest), typeof(PilotDto), PatchPilot,
+                "Needs the Operator role, unless training is open with `selfRegister` on: then people at the venue enter their own details, except `channel`, `practicePilot` and `externalId`.", role: ApiRole.None);
+            Write("PUT", "pilots/{pilotId}/photo", "Pilots", "Set a pilot's picture", typeof(PilotPhotoRequest), typeof(PilotDto), PutPilotPhoto,
+                "A JPEG, PNG or WebP. It is made smaller, and saved without hidden details such as where it was taken. Who may do it is as for PATCH.", role: ApiRole.None);
             Write("DELETE", "pilots/{pilotId}", "Pilots", "Remove a pilot from the event", null, typeof(OkDto), DeletePilot,
                 "The pilot stays in races they have already flown; they are only taken off the event's pilot list.");
             Get("pilots/{pilotId}/races", "Pilots", "List a pilot's races", typeof(RaceSummaryDto), r => RaceManager.GetRaces(PilotRef(r.Param("pilotId"))).Where(x => x.Valid).OrderBy(x => x.Round.Order).ThenBy(x => x.RaceOrder).Select(ToSummary).ToList(), array: true);
@@ -470,7 +473,9 @@ namespace Webb.Api
         private object PilotDatabase(ApiRequest r)
         {
             HashSet<Guid> inEvent = new HashSet<Guid>(eventManager.Event.Pilots.Where(p => p != null).Select(p => p.ID));
-            return AllPilots()
+            Pilot[] known = AllPilots().ToArray();
+            HashSet<string> names = new HashSet<string>(known.Select(p => p.Name), StringComparer.OrdinalIgnoreCase);
+            return known.Concat(TrainingSession.KnownPilots().Where(p => !names.Contains(p.Name)))
                 .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(p =>
                 {
@@ -669,9 +674,60 @@ namespace Webb.Api
             return ToDto(ev);
         }
 
+        // For someone who can't change pilots: true while training lets people register themselves.
+        // Throws for them otherwise.
+        private bool IsSelfRegistering(ApiRequest r)
+        {
+            if (r.Caller.Role >= ApiRole.Operator)
+                return false;
+            if (SelfRegisterOpen(r))
+                return true;
+            ApiAuth.Require(r.Context, ApiRole.Operator);
+            return false;
+        }
+
+        // Anyone at the venue can send these.
+        private static void CheckOwnDetails(params string[] details)
+        {
+            if (details.Any(d => d != null && (d.Length > 80 || d.Any(char.IsControl))))
+                throw ApiException.BadRequest("keep each detail to one line of up to 80 characters");
+        }
+
+        private object PutPilotPhoto(ApiRequest r)
+        {
+            bool self = IsSelfRegistering(r);
+            Pilot pilot = PilotRef(r.Param("pilotId"));
+            byte[] image;
+            try
+            {
+                image = Convert.FromBase64String(r.BodyAs<PilotPhotoRequest>().Image ?? "");
+            }
+            catch (FormatException)
+            {
+                throw ApiException.BadRequest("'image' must be base64");
+            }
+            if (image.Length > 10 * 1024 * 1024)
+                throw ApiException.BadRequest("the picture must be under 10 MB");
+            if (image.Length == 0 || !App.SavePilotPhoto(pilot, image))
+                throw ApiException.BadRequest("that isn't a picture FPVTrackside can use; send a JPEG, PNG or WebP");
+
+            using (RaceLib.IDatabase db = RaceLib.DatabaseFactory.Open(eventManager.EventId))
+                db.Update(pilot);
+            eventManager.RefreshPilots(new[] { pilot });
+            Log("pilot picture changed " + pilot.Name + (self ? ", without signing in, from " + ApiAuth.RemoteAddress(r.Context) : ""));
+            return ToDto(pilot);
+        }
+
         private object CreatePilot(ApiRequest r)
         {
+            bool self = IsSelfRegistering(r);
             PilotCreateRequest body = r.BodyAs<PilotCreateRequest>();
+            if (self)
+            {
+                CheckOwnDetails(body.Name, body.FirstName, body.LastName);
+                if (body.ExternalId.HasValue || body.Channel != null)
+                    throw new ApiException(403, "forbidden", "only the organiser can set externalId or channel");
+            }
             if (string.IsNullOrWhiteSpace(body.Name))
                 throw ApiException.BadRequest("name is required");
 
@@ -682,7 +738,9 @@ namespace Webb.Api
                 throw ApiException.Conflict("a pilot with externalId " + body.ExternalId + " is already in the event");
 
             Channel channel = ChannelRef(body.Channel);
-            Pilot pilot = eventManager.GetCreatePilot(name);
+            Pilot pilot = AllPilots().Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)) ? null
+                : TrainingSession.KnownPilots().FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+            pilot = pilot ?? eventManager.GetCreatePilot(name);
             if (body.FirstName != null) pilot.FirstName = body.FirstName;
             if (body.LastName != null) pilot.LastName = body.LastName;
 
@@ -697,14 +755,21 @@ namespace Webb.Api
                     db.Update(pilot);
             }
 
-            Log("pilot added " + name);
+            Log("pilot added " + name + (self ? ", without signing in, from " + ApiAuth.RemoteAddress(r.Context) : ""));
             return ToDto(pilot);
         }
 
         private object PatchPilot(ApiRequest r)
         {
+            bool self = IsSelfRegistering(r);
             Pilot pilot = PilotRef(r.Param("pilotId"));
             PilotPatchRequest body = r.BodyAs<PilotPatchRequest>();
+            if (self)
+            {
+                CheckOwnDetails(body.Name, body.Phonetic, body.FirstName, body.LastName, body.DiscordId, body.Aircraft, body.CatchPhrase, body.VelocidroneUid);
+                if (body.ExternalId.HasValue || body.PracticePilot.HasValue || body.Channel != null)
+                    throw new ApiException(403, "forbidden", "only the organiser can set externalId, practicePilot or channel");
+            }
 
             if (body.Name != null)
             {
@@ -719,6 +784,7 @@ namespace Webb.Api
 
             if (body.FirstName != null) pilot.FirstName = body.FirstName;
             if (body.LastName != null) pilot.LastName = body.LastName;
+            if (body.Phonetic != null) pilot.Phonetic = body.Phonetic;
             if (body.DiscordId != null) pilot.DiscordID = body.DiscordId;
             if (body.Aircraft != null) pilot.Aircraft = body.Aircraft;
             if (body.CatchPhrase != null) pilot.CatchPhrase = body.CatchPhrase;
@@ -740,7 +806,7 @@ namespace Webb.Api
             if (channel != null)
                 eventManager.SetPilotChannel(pilot, channel);
 
-            Log("pilot changed " + pilot.Name);
+            Log("pilot changed " + pilot.Name + (self ? ", without signing in, from " + ApiAuth.RemoteAddress(r.Context) : ""));
             return ToDto(pilot);
         }
 
@@ -1270,6 +1336,7 @@ namespace Webb.Api
             {
                 Id = p.ID,
                 Name = p.Name,
+                Phonetic = p.Phonetic,
                 FirstName = p.FirstName,
                 LastName = p.LastName,
                 DiscordId = p.DiscordID,

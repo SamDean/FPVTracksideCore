@@ -35,10 +35,7 @@ namespace RaceLib
         // Makes the training event the first time. Pilots come along from the event that is open.
         public static void Prepare(Event from, Action<Event> add)
         {
-            bool exists;
-            using (IDatabase db = DatabaseFactory.Open(Guid.Empty))
-                exists = db.GetSimpleEvents().Any(e => e.ID == EventId);
-            if (!exists)
+            if (!Exists())
             {
                 add(new Event
                 {
@@ -71,6 +68,21 @@ namespace RaceLib
                 db.Upsert<PilotChannel>(missing);
                 db.Update(training);
             }
+        }
+
+        private static bool Exists()
+        {
+            using (IDatabase db = DatabaseFactory.Open(Guid.Empty))
+                return db.GetSimpleEvents().Any(e => e.ID == EventId);
+        }
+
+        // Everyone who trains. Each event keeps its own pilots, so others look here for people who joined in training.
+        public static Pilot[] KnownPilots()
+        {
+            if (!Exists())
+                return new Pilot[0];
+            using (IDatabase db = DatabaseFactory.Open(EventId))
+                return db.LoadEvent().Pilots.ToArray();
         }
 
         // Every frame, on the UI thread. Keeps trying, because timers can take a while to connect.
@@ -157,8 +169,8 @@ namespace RaceLib
         }
 
         // Who flies on a channel from now on. Laps stay with whoever flew them. Null frees the channel.
-        // With onlyIfFree it changes nothing and returns the other pilot who is on the channel, or on one
-        // too close to it to fly at the same time. Otherwise returns null.
+        // With onlyIfFree nobody is pushed off: it changes nothing and returns the other pilot who is on the
+        // channel, or on one too close to it to fly at the same time. Otherwise returns null.
         public Pilot Seat(Channel channel, Pilot pilot, bool onlyIfFree = false)
         {
             if (Races.CurrentRace == null || Races.CurrentRace.Ended)
@@ -167,7 +179,7 @@ namespace RaceLib
             if (onlyIfFree && pilot != null && taken != null)
                 return taken.Pilot;
 
-            Pilot[] leaving = Races.CurrentRace.PilotChannelsSafe.Where(pc => pc.Pilot != null && (pc.Pilot == pilot || pc.Channel.InterferesWith(channel))).Select(pc => pc.Pilot).ToArray();
+            Pilot[] leaving = Races.CurrentRace.PilotChannelsSafe.Where(pc => pc.Pilot != null && (pc.Pilot == pilot || (onlyIfFree ? pc.Channel == channel : pc.Channel.InterferesWith(channel)))).Select(pc => pc.Pilot).ToArray();
             foreach (Pilot other in leaving)
                 Races.RemovePilotFromCurrentRace(other, false);
             if (pilot != null)
