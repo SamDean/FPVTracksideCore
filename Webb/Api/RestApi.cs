@@ -356,6 +356,7 @@ namespace Webb.Api
 
             RegisterStages();
             RegisterSync();
+            RegisterTraining();
             RegisterApp();
             RegisterAccess();
 

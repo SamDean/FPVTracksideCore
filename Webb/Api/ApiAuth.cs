@@ -84,12 +84,15 @@ namespace Webb.Api
             if (!IsLocal(context))
                 return false;
 
-            return IsSameSiteRequest(context.Request) && NamesThisMachine(context.Request.Url?.Host);
+            return IsFromOwnPage(context.Request);
         }
 
-        public static bool IsSameSiteRequest(HttpListenerRequest request)
+        // Made by FPVTrackside's own pages or by a program, on any machine, and not by another
+        // website, including one that pointed its own name at this machine.
+        public static bool IsFromOwnPage(HttpListenerRequest request)
         {
-            return IsSameSiteRequest(request.Headers["Sec-Fetch-Site"], request.Headers["Origin"], request.Headers["Host"], request.Url?.Scheme ?? "http");
+            return IsSameSiteRequest(request.Headers["Sec-Fetch-Site"], request.Headers["Origin"], request.Headers["Host"], request.Url?.Scheme ?? "http")
+                && NamesThisMachine(request.Url?.Host);
         }
 
         // A browser marks every request with where it came from. Programs

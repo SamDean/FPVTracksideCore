@@ -272,6 +272,14 @@ The response lists every pilot, round and race with its FPVTrackside `id` and wh
 
 To pull results back, read `GET /meeting` (or `GET /races?state=finished`) and match races by `externalId`.
 
+### Training
+| | | |
+|---|---|---|
+| `GET /training` | | The day's training leaderboard: each pilot's best lap, the lap divided by their handicap scale, gaps to the pilots above and below, laps and packs flown. `?date=2026-10-11`, or the latest day with training laps |
+| `PATCH /training/pilots/{pilot}` | | Set a pilot's `scale` (0.5 to 3) or `packTimeSeconds` (10 to 3600). Open to anyone at the venue, so pilots can set their own. Kept between events in `Training.json` |
+
+A pack is counted with a pilot's first lap of the day, and again whenever the gap between two of their laps is longer than their pack time. Only rounds of type `Training` count.
+
 ### Interface
 Everything on the FPVTrackside screen. These need the FPVTrackside window (the sandbox answers `501 not_available`).
 

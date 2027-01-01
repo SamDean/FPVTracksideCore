@@ -84,7 +84,7 @@ namespace Webb.Api
             Get("video", "Video", "Where to find each channel's live video", typeof(LiveVideoDto), r =>
             {
                 // Anyone at the venue may watch, but not a website open in their browser.
-                if (!ApiAuth.IsSameSiteRequest(r.Context.Request))
+                if (!ApiAuth.IsFromOwnPage(r.Context.Request))
                     throw new ApiException(403, "forbidden", "live video is only for FPVTrackside's own pages");
                 return LiveVideo();
             },
