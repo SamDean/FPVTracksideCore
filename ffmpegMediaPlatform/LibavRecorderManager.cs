@@ -185,6 +185,9 @@ namespace FfmpegMediaPlatform
                     foreach (var encoder in windowsEncoders)
                     {
                         codec = ffmpeg.avcodec_find_encoder_by_name(encoder);
+                        // Being in FFmpeg doesn't mean this PC has the hardware.
+                        if (codec != null && !CanOpen(codec, width, height, frameRate))
+                            codec = null;
                         if (codec != null)
                         {
                             encoderName = encoder switch
@@ -347,6 +350,21 @@ namespace FfmpegMediaPlatform
                 Tools.Logger.VideoLog.LogException(this, ex);
                 return false;
             }
+        }
+
+        private static unsafe bool CanOpen(AVCodec* codec, int width, int height, float frameRate)
+        {
+            AVCodecContext* trial = ffmpeg.avcodec_alloc_context3(codec);
+            if (trial == null)
+                return false;
+            trial->width = width;
+            trial->height = height;
+            trial->pix_fmt = AVPixelFormat.AV_PIX_FMT_YUV420P;
+            trial->time_base = new AVRational { num = 1, den = 90000 };
+            trial->framerate = new AVRational { num = (int)(frameRate * 1000), den = 1000 };
+            bool opened = ffmpeg.avcodec_open2(trial, codec, null) >= 0;
+            ffmpeg.avcodec_free_context(&trial);
+            return opened;
         }
 
         /// <summary>
