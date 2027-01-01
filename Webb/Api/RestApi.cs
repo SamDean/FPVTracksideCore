@@ -132,7 +132,7 @@ namespace Webb.Api
             // race director waiting. An answer begun after this request came in is as fresh as its own would be.
             string question = null;
             long began = Stopwatch.GetTimestamp();
-            bool pack = (context.Request.Headers["Accept-Encoding"] ?? "").Contains("gzip", StringComparison.OrdinalIgnoreCase);
+            bool pack = Packing.IsAccepted(context);
 
             object result;
             try
@@ -155,7 +155,8 @@ namespace Webb.Api
 
                 if (req.Method == "GET")
                 {
-                    question = string.Join("|", req.Caller.Role, req.Caller.Via, req.Caller.Name, ApiAuth.IsTrustedLocal(context), pack, context.Request.RawUrl);
+                    // Everything about a request that decides what it may see has to be in here.
+                    question = string.Join("|", req.Caller.Role, req.Caller.Via, req.Caller.Name, ApiAuth.IsLocal(context), ApiAuth.IsFromOwnPage(context.Request), pack, context.Request.RawUrl);
                     lock (answers)
                     {
                         if (answers.TryGetValue(question, out (long Began, byte[] Answer) latest) && latest.Began >= arrived)
@@ -192,14 +193,7 @@ namespace Webb.Api
             response = Encoding.UTF8.GetBytes(ApiJson.Serialize(result));
             pack &= response.Length > WorthPacking;
             if (pack)
-            {
-                using MemoryStream packed = new MemoryStream();
-                using (GZipStream zip = new GZipStream(packed, CompressionLevel.Fastest))
-                {
-                    zip.Write(response);
-                }
-                response = packed.ToArray();
-            }
+                response = Packing.Pack(response, CompressionLevel.Fastest);
             SetHeaders(res, pack);
 
             if (question != null && res.StatusCode == 200)
@@ -218,9 +212,7 @@ namespace Webb.Api
         {
             response.ContentType = "application/json; charset=utf-8";
             response.AddHeader("Cache-Control", "no-store");
-            response.AddHeader("Vary", "Accept-Encoding");
-            if (packed)
-                response.AddHeader("Content-Encoding", "gzip");
+            Packing.SetHeaders(response, packed);
         }
 
         public void RequireEvent(ApiRoute route)

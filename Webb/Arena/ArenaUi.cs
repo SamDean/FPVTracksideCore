@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Text;
@@ -21,6 +23,16 @@ namespace Webb.Arena
                 .ToDictionary(name => name.Substring(ResourcePrefix.Length).Replace('\\', '/'), StringComparer.OrdinalIgnoreCase));
 
         public static bool IsBuilt { get { return files.Value.ContainsKey("index.html"); } }
+
+        private static readonly ConcurrentDictionary<string, byte[]> packedFiles = new ConcurrentDictionary<string, byte[]>();
+
+        private static byte[] Read(string resource)
+        {
+            using Stream stream = typeof(ArenaUi).Assembly.GetManifestResourceStream(resource);
+            using MemoryStream copy = new MemoryStream();
+            stream.CopyTo(copy);
+            return copy.ToArray();
+        }
 
         public static bool TryHandle(HttpListenerContext context, string[] path, out byte[] response)
         {
@@ -62,13 +74,11 @@ namespace Webb.Arena
                 resource = files.Value.ContainsKey("200.html") ? files.Value["200.html"] : files.Value["index.html"];
             }
 
-            using (Stream stream = typeof(ArenaUi).Assembly.GetManifestResourceStream(resource))
-            using (MemoryStream copy = new MemoryStream())
-            {
-                stream.CopyTo(copy);
-                response = copy.ToArray();
-            }
-            res.ContentType = SeederUi.ContentType(Path.GetExtension(resource).ToLowerInvariant());
+            string type = Path.GetExtension(resource).ToLowerInvariant();
+            bool packed = type is ".js" or ".css" or ".html" or ".json" or ".svg" && Packing.IsAccepted(context);
+            response = packed ? packedFiles.GetOrAdd(resource, name => Packing.Pack(Read(name), CompressionLevel.Optimal)) : Read(resource);
+            Packing.SetHeaders(res, packed);
+            res.ContentType = SeederUi.ContentType(type);
             // Hashed build files never change. Pages must always be fresh.
             res.AddHeader("Cache-Control", wanted.StartsWith("_nuxt/") || wanted.StartsWith("_fonts/") ? "public, max-age=31536000, immutable" : "no-cache");
             return true;
